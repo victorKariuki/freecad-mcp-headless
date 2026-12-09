@@ -28,15 +28,18 @@ import FreeCAD  # type: ignore  # provided by freecadcmd
 try:  # Only available when this file is executed by the GUI executable.
     import FreeCADGui  # type: ignore
     import TechDrawGui  # type: ignore
+    from pivy import coin  # type: ignore
     from PySide import QtCore, QtGui  # type: ignore
 except ImportError:  # pragma: no cover - exercised by freecadcmd, not unit Python
     FreeCADGui = None
     TechDrawGui = None
     QtCore = None
     QtGui = None
+    coin = None
 
 PROTOCOL_VERSION = 1
 MAX_TRACEBACK = 4000
+GUI_ACTIVE_PAGE = None
 
 
 # --------------------------------------------------------------------------- #
@@ -1218,6 +1221,7 @@ def m_gui_open(params):
 
 
 def m_gui_activate_page(params):
+    global GUI_ACTIVE_PAGE
     _gui_required()
     doc = _doc(params.get("document"))
     page_name = str(params.get("page") or "")
@@ -1231,6 +1235,7 @@ def m_gui_activate_page(params):
     gui_doc.getObject(page.Name).show()
     FreeCADGui.activeDocument().activeView()
     FreeCADGui.updateGui()
+    GUI_ACTIVE_PAGE = (doc.Name, page.Name)
     return {"document": doc.Name, "page": page.Name, "active": True}
 
 
@@ -1295,6 +1300,24 @@ def m_gui_export_page(params):
             "bytes": os.path.getsize(path), "format": os.path.splitext(path)[1].lower().lstrip(".")}
 
 
+def m_gui_print_page(params):
+    """Render the page using the GUI print pipeline to a PDF file."""
+    _gui_required()
+    doc = _doc(params.get("document"))
+    page = _techdraw_page(doc, params.get("page"))
+    path = str(params.get("path") or "")
+    if not path.lower().endswith(".pdf"):
+        raise WorkerError("GUI print output requires a .pdf path", "invalid_argument")
+    doc.recompute()
+    page.ViewObject.show()
+    TechDrawGui.exportPageAsPdf(page, path)
+    FreeCADGui.updateGui()
+    if not os.path.isfile(path):
+        raise WorkerError(f"GUI print did not create {path}", "export_failed")
+    return {"document": doc.Name, "page": page.Name, "path": path,
+            "bytes": os.path.getsize(path), "printed": True, "format": "pdf"}
+
+
 def m_gui_capture_page(params):
     """Rasterise the actual TechDraw scene through Qt, not the 3D viewport."""
     _gui_required()
@@ -1338,20 +1361,559 @@ def m_gui_capture_page(params):
 
 
 def m_gui_close(params):
+    global GUI_ACTIVE_PAGE
     _gui_required()
     doc = _doc(params.get("document"))
     name = doc.Name
     FreeCAD.closeDocument(name)
     FreeCADGui.updateGui()
+    if GUI_ACTIVE_PAGE and GUI_ACTIVE_PAGE[0] == name:
+        GUI_ACTIVE_PAGE = None
     return {"document": name, "closed": True}
 
 
 def m_gui_status(params):
     _gui_required()
+    view_methods = []
+    if FreeCADGui.activeDocument() is not None:
+        view_methods = [name for name in dir(FreeCADGui.activeDocument().activeView())
+                        if not name.startswith("_")]
     return {"gui": True, "documents": list(FreeCAD.listDocuments()),
             "active_document": FreeCAD.ActiveDocument.Name if FreeCAD.ActiveDocument else None,
             "techdraw_gui_exports": [name for name in dir(TechDrawGui) if "export" in name.lower()],
-            "techdraw_gui_pages": [name for name in dir(TechDrawGui) if "page" in name.lower()]}
+            "techdraw_gui_pages": [name for name in dir(TechDrawGui) if "page" in name.lower()],
+            "gui_methods": [name for name in dir(FreeCADGui) if not name.startswith("_")],
+            "view_methods": view_methods}
+
+
+def _gui_view(doc, three_d=False):
+    _gui_required()
+    gui_doc = FreeCADGui.getDocument(doc.Name)
+    if gui_doc is None:
+        raise WorkerError(f"GUI document {doc.Name!r} is not open", "gui_unavailable")
+    view = gui_doc.activeView()
+    if three_d:
+        # Opening an FCStd with a saved TechDraw page can leave the page MDI view
+        # active. Hide page MDI views and show a model object to switch back.
+        for page in doc.Objects:
+            if page.TypeId == "TechDraw::DrawPage":
+                gui_doc.getObject(page.Name).hide()
+        for obj in doc.Objects:
+            if not obj.TypeId.startswith("TechDraw::") and hasattr(obj, "ViewObject"):
+                gui_doc.getObject(obj.Name).show()
+                break
+        FreeCADGui.updateGui()
+        view = gui_doc.activeView()
+    return view
+
+
+def _vector(value, name):
+    if not isinstance(value, (list, tuple)) or len(value) != 3:
+        raise WorkerError(f"{name} must be a three-item vector", "invalid_argument")
+    try:
+        vector = FreeCAD.Vector(*(float(item) for item in value))
+    except (TypeError, ValueError) as exc:
+        raise WorkerError(f"{name} must contain numbers", "invalid_argument") from exc
+    if any(not math.isfinite(item) for item in (vector.x, vector.y, vector.z)):
+        raise WorkerError(f"{name} must contain finite numbers", "invalid_argument")
+    return vector
+
+
+def _gui_result(doc, view):
+    size = view.getSize()
+    try:
+        orientation = str(view.getCameraOrientation())
+    except Exception:
+        orientation = None
+    return {
+        "document": doc.Name,
+        "type_id": view.getTypeId(),
+        "camera_type": view.getCameraType(),
+        "size": [int(size[0]), int(size[1])],
+        "direction": _vec(view.getViewDirection()),
+        "up": _vec(view.getUpDirection()),
+        "orientation": orientation,
+        "clipping": bool(view.hasClippingPlane()),
+    }
+
+
+def m_gui_capture_viewport(params):
+    _gui_required()
+    doc = _doc(params.get("document"))
+    path = str(params.get("path") or "")
+    if not path.lower().endswith(".png"):
+        raise WorkerError("viewport capture requires a .png path", "invalid_argument")
+    width = int(params.get("width") or 1600)
+    height = int(params.get("height") or 1100)
+    if not 200 <= width <= 4096 or not 200 <= height <= 4096:
+        raise WorkerError("viewport dimensions must be between 200 and 4096 pixels", "invalid_argument")
+    view = _gui_view(doc, three_d=True)
+    standard = str(params.get("standard") or "").lower()
+    actions = {
+        "front": view.viewFront, "back": view.viewRear, "rear": view.viewRear,
+        "left": view.viewLeft, "right": view.viewRight, "top": view.viewTop,
+        "bottom": view.viewBottom, "isometric": view.viewAxonometric,
+        "axonometric": view.viewAxonometric, "dimetric": view.viewDimetric,
+        "trimetric": view.viewTrimetric,
+    }
+    if standard:
+        action = actions.get(standard)
+        if action is None:
+            raise WorkerError(f"unsupported standard view {standard!r}", "invalid_argument")
+        action()
+    if params.get("fit", True):
+        view.fitAll()
+    view.redraw()
+    FreeCADGui.updateGui()
+    try:
+        view.saveImage(path, width, height, "Current")
+    except Exception as exc:
+        raise WorkerError(f"viewport capture failed: {exc}", "export_failed") from exc
+    if not os.path.isfile(path):
+        raise WorkerError(f"viewport capture did not create {path}", "export_failed")
+    return {"path": path, "bytes": os.path.getsize(path), "width": width, "height": height,
+            "render": "OpenGL", **_gui_result(doc, view)}
+
+
+def m_gui_camera(params):
+    _gui_required()
+    doc = _doc(params.get("document"))
+    view = _gui_view(doc, three_d=True)
+    standard = str(params.get("standard") or "").lower()
+    actions = {
+        "front": view.viewFront, "back": view.viewRear, "rear": view.viewRear,
+        "left": view.viewLeft, "right": view.viewRight, "top": view.viewTop,
+        "bottom": view.viewBottom, "isometric": view.viewAxonometric,
+        "axonometric": view.viewAxonometric, "dimetric": view.viewDimetric,
+        "trimetric": view.viewTrimetric, "default": view.viewDefaultOrientation,
+    }
+    if standard:
+        action = actions.get(standard)
+        if action is None:
+            raise WorkerError(f"unsupported standard view {standard!r}", "invalid_argument")
+        action()
+    if "camera_type" in params:
+        camera_type = str(params["camera_type"])
+        if camera_type.lower() not in {"perspective", "orthographic"}:
+            raise WorkerError("camera_type must be perspective or orthographic", "invalid_argument")
+        view.setCameraType(camera_type.capitalize())
+    if params.get("fit"):
+        view.fitAll()
+    for key, action in (("zoom_in", view.zoomIn), ("zoom_out", view.zoomOut)):
+        count = int(params.get(key) or 0)
+        if count < 0 or count > 20:
+            raise WorkerError(f"{key} must be between 0 and 20", "invalid_argument")
+        for _ in range(count):
+            action()
+    for key, action in (("rotate_left", view.viewRotateLeft), ("rotate_right", view.viewRotateRight)):
+        count = int(params.get(key) or 0)
+        if count < 0 or count > 36:
+            raise WorkerError(f"{key} must be between 0 and 36", "invalid_argument")
+        for _ in range(count):
+            action()
+    if params.get("pan") is not None:
+        pan = _vector(params["pan"], "pan")
+        camera = view.getCameraNode()
+        raw_position = camera.position.getValue()
+        try:
+            coordinates = (float(raw_position[0]), float(raw_position[1]), float(raw_position[2]))
+        except Exception:
+            coordinates = tuple(float(value) for value in raw_position.getValue())
+        camera.position.setValue(coordinates[0] + pan.x, coordinates[1] + pan.y, coordinates[2] + pan.z)
+    if params.get("orientation") is not None:
+        orientation = params["orientation"]
+        if not isinstance(orientation, dict):
+            raise WorkerError("orientation must be an axis-angle object", "invalid_argument")
+        axis = _vector(orientation.get("axis"), "orientation.axis")
+        angle = float(orientation.get("angle", 0.0))
+        if not math.isfinite(angle):
+            raise WorkerError("orientation.angle must be finite", "invalid_argument")
+        view.setCameraOrientation(FreeCAD.Rotation(axis, angle))
+    view.redraw()
+    FreeCADGui.updateGui()
+    return _gui_result(doc, view)
+
+
+def m_gui_set_display(params):
+    _gui_required()
+    doc = _doc(params.get("document"))
+    object_name = str(params.get("object") or "")
+    obj = doc.getObject(object_name)
+    if obj is None or not hasattr(obj, "ViewObject"):
+        raise WorkerError(f"object {object_name!r} has no GUI view", "unknown_object")
+    view = obj.ViewObject
+    if "visible" in params:
+        view.Visibility = bool(params["visible"])
+    if "display_mode" in params:
+        view.DisplayMode = str(params["display_mode"])
+    if "transparency" in params:
+        transparency = int(params["transparency"])
+        if not 0 <= transparency <= 100:
+            raise WorkerError("transparency must be between 0 and 100", "invalid_argument")
+        view.Transparency = transparency
+    for field in ("ShapeColor", "LineColor"):
+        key = field[0].lower() + field[1:]
+        if key in params:
+            color = params[key]
+            if not isinstance(color, (list, tuple)) or len(color) not in {3, 4}:
+                raise WorkerError(f"{key} must be an RGB or RGBA vector", "invalid_argument")
+            values = tuple(float(item) for item in color)
+            if any(not 0 <= item <= 1 for item in values):
+                raise WorkerError(f"{key} values must be between 0 and 1", "invalid_argument")
+            setattr(view, field, values)
+    if "line_width" in params:
+        line_width = float(params["line_width"])
+        if not 0 < line_width <= 20:
+            raise WorkerError("line_width must be between 0 and 20", "invalid_argument")
+        view.LineWidth = line_width
+    if "selection_style" in params:
+        view.SelectionStyle = str(params["selection_style"])
+    FreeCADGui.updateGui()
+    return {"document": doc.Name, "object": obj.Name, "visible": bool(view.Visibility),
+            "display_mode": view.DisplayMode, "transparency": int(view.Transparency)}
+
+
+def m_gui_selection(params):
+    _gui_required()
+    doc = _doc(params.get("document"))
+    names = params.get("objects") or []
+    if not isinstance(names, list):
+        raise WorkerError("objects must be a list", "invalid_argument")
+    selection = FreeCADGui.Selection
+    if params.get("clear", True):
+        selection.clearSelection()
+    for name in names:
+        obj = doc.getObject(str(name))
+        if obj is None:
+            raise WorkerError(f"object {name!r} not found", "unknown_object")
+        selection.addSelection(doc.Name, obj.Name)
+    FreeCADGui.updateGui()
+    selected = [{"document": item.Object.Document.Name, "object": item.Object.Name,
+                 "subelements": list(item.SubElementNames)} for item in selection.getSelectionEx()]
+    return {"selected": selected, "highlighted": bool(params.get("highlight", False))}
+
+
+def m_gui_clipping(params):
+    _gui_required()
+    doc = _doc(params.get("document"))
+    view = _gui_view(doc)
+    if "enabled" not in params:
+        enabled = not view.hasClippingPlane()
+    else:
+        enabled = bool(params["enabled"])
+    if enabled:
+        origin = _vector(params.get("origin", [0, 0, 0]), "origin")
+        normal = _vector(params.get("normal", [0, 0, 1]), "normal")
+        if normal.Length == 0:
+            raise WorkerError("normal cannot be zero", "invalid_argument")
+        placement = FreeCAD.Placement(origin, FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), normal))
+        view.toggleClippingPlane(1, False, True, placement)
+    else:
+        view.toggleClippingPlane(0)
+    FreeCADGui.updateGui()
+    return {"document": doc.Name, "enabled": bool(view.hasClippingPlane())}
+
+
+def m_gui_workbench(params):
+    _gui_required()
+    name = params.get("name")
+    if name:
+        available = FreeCADGui.listWorkbenches()
+        if name not in available:
+            raise WorkerError(f"unknown workbench {name!r}", "unknown_workbench")
+        FreeCADGui.activateWorkbench(str(name))
+        FreeCADGui.updateGui()
+    active = FreeCADGui.activeWorkbench()
+    active_name = getattr(active, "name", None)
+    if callable(active_name):
+        active_name = active_name()
+    return {"active": str(active_name or getattr(active, "__class__", type(active)).__name__),
+            "available": sorted(FreeCADGui.listWorkbenches())}
+
+
+def m_gui_diagnostics(params):
+    _gui_required()
+    doc = FreeCAD.ActiveDocument
+    view = _gui_view(doc, three_d=True) if doc else None
+    pages = []
+    if doc:
+        pages = [obj.Name for obj in doc.Objects if obj.TypeId == "TechDraw::DrawPage"]
+    return {"gui": True, "active_document": doc.Name if doc else None,
+            "active_page": {"document": GUI_ACTIVE_PAGE[0], "page": GUI_ACTIVE_PAGE[1]}
+            if GUI_ACTIVE_PAGE else None,
+            "active_page_candidates": pages,
+            "active_workbench": m_gui_workbench({})["active"],
+            "selection_count": len(FreeCADGui.Selection.getSelection()),
+            "view": _gui_result(doc, view) if doc and view else None,
+            "clipping": bool(view.hasClippingPlane()) if view else False,
+            "qt": QtCore.qVersion() if QtCore else None}
+
+
+def _techdraw_page(doc, name):
+    page = doc.getObject(str(name or ""))
+    if page is None or page.TypeId != "TechDraw::DrawPage":
+        raise WorkerError(f"TechDraw page {name!r} not found", "unknown_object")
+    return page
+
+
+def _techdraw_position(obj, params):
+    if "x" in params:
+        obj.X = float(params["x"])
+    if "y" in params:
+        obj.Y = float(params["y"])
+    if "scale" in params:
+        scale = float(params["scale"])
+        if not math.isfinite(scale) or scale <= 0:
+            raise WorkerError("scale must be positive and finite", "invalid_argument")
+        obj.Scale = scale
+    if "rotation" in params:
+        obj.Rotation = float(params["rotation"])
+
+
+def m_gui_update_page(params):
+    _gui_required()
+    doc = _doc(params.get("document"))
+    page = _techdraw_page(doc, params.get("page"))
+    if "label" in params:
+        page.Label = str(params["label"])
+    if "scale" in params:
+        scale = float(params["scale"])
+        if not math.isfinite(scale) or scale <= 0:
+            raise WorkerError("page scale must be positive and finite", "invalid_argument")
+        page.Scale = scale
+    if "keep_updated" in params:
+        page.KeepUpdated = bool(params["keep_updated"])
+    if "projection_type" in params:
+        page.ProjectionType = str(params["projection_type"])
+    template = page.Template
+    if template is not None and params.get("editable_texts") is not None:
+        texts = params["editable_texts"]
+        if not isinstance(texts, dict):
+            raise WorkerError("editable_texts must be an object", "invalid_argument")
+        current = dict(template.EditableTexts)
+        current.update({str(key): str(value) for key, value in texts.items()})
+        template.EditableTexts = current
+    doc.recompute()
+    FreeCADGui.updateGui()
+    return {"document": doc.Name, "page": page.Name, "label": page.Label,
+            "scale": float(page.Scale), "template": template.Name if template else None,
+            "editable_texts": dict(template.EditableTexts) if template else {}}
+
+
+def m_gui_set_template(params):
+    _gui_required()
+    doc = _doc(params.get("document"))
+    page = _techdraw_page(doc, params.get("page"))
+    path = str(params.get("path") or "")
+    if not path.lower().endswith(".svg"):
+        raise WorkerError("TechDraw templates must be SVG files", "invalid_argument")
+    template = page.Template
+    if template is None:
+        template = doc.addObject("TechDraw::DrawSVGTemplate", f"{page.Name}_Template")
+        page.Template = template
+    template.Template = path
+    if params.get("editable_texts") is not None:
+        texts = params["editable_texts"]
+        if not isinstance(texts, dict):
+            raise WorkerError("editable_texts must be an object", "invalid_argument")
+        current = dict(template.EditableTexts)
+        current.update({str(key): str(value) for key, value in texts.items()})
+        template.EditableTexts = current
+    doc.recompute()
+    FreeCADGui.updateGui()
+    return {"document": doc.Name, "page": page.Name, "template": template.Name,
+            "path": template.Template, "editable_texts": dict(template.EditableTexts)}
+
+
+def m_gui_add_annotation(params):
+    _gui_required()
+    doc = _doc(params.get("document"))
+    page = _techdraw_page(doc, params.get("page"))
+    name = str(params.get("name") or f"{page.Name}_Annotation")
+    annotation = doc.addObject("TechDraw::DrawViewAnnotation", name)
+    text = params.get("text", [])
+    annotation.Text = [str(text)] if isinstance(text, str) else [str(item) for item in text]
+    _techdraw_position(annotation, params)
+    if params.get("text_size") is not None:
+        annotation.TextSize = float(params["text_size"])
+    if params.get("font") is not None:
+        annotation.Font = str(params["font"])
+    page.addView(annotation)
+    doc.recompute()
+    return {"document": doc.Name, "page": page.Name, "object": annotation.Name,
+            "type": annotation.TypeId}
+
+
+def m_gui_add_dimension(params):
+    _gui_required()
+    doc = _doc(params.get("document"))
+    page = _techdraw_page(doc, params.get("page"))
+    name = str(params.get("name") or f"{page.Name}_Dimension")
+    dimension = doc.addObject("TechDraw::DrawViewDimension", name)
+    refs = params.get("references2d") or []
+    if not isinstance(refs, list) or not refs:
+        raise WorkerError(
+            "references2d must be a non-empty list of [view, subelement] pairs", "invalid_argument"
+        )
+    references = []
+    for ref in refs:
+        if not isinstance(ref, (list, tuple)) or len(ref) != 2:
+            raise WorkerError("each references2d item must contain a view and subelement", "invalid_argument")
+        source = doc.getObject(str(ref[0]))
+        if source is None:
+            raise WorkerError(f"view {ref[0]!r} not found", "unknown_object")
+        references.append((source, str(ref[1])))
+    dimension.References2D = references
+    if params.get("format_spec") is not None:
+        dimension.FormatSpec = str(params["format_spec"])
+    if params.get("show_units") is not None:
+        dimension.ShowUnits = bool(params["show_units"])
+    _techdraw_position(dimension, params)
+    page.addView(dimension)
+    doc.recompute()
+    return {"document": doc.Name, "page": page.Name, "object": dimension.Name,
+            "type": dimension.TypeId, "references": len(references)}
+
+
+def m_gui_add_balloon(params):
+    _gui_required()
+    doc = _doc(params.get("document"))
+    page = _techdraw_page(doc, params.get("page"))
+    source = doc.getObject(str(params.get("source_view") or ""))
+    if source is None:
+        raise WorkerError("source_view was not found", "unknown_object")
+    name = str(params.get("name") or f"{page.Name}_Balloon")
+    balloon = doc.addObject("TechDraw::DrawViewBalloon", name)
+    balloon.SourceView = source
+    if "text" in params:
+        balloon.Text = str(params["text"])
+    if params.get("bubble_shape") is not None:
+        balloon.BubbleShape = str(params["bubble_shape"])
+    _techdraw_position(balloon, params)
+    page.addView(balloon)
+    doc.recompute()
+    return {"document": doc.Name, "page": page.Name, "object": balloon.Name,
+            "type": balloon.TypeId}
+
+
+def _techdraw_source(doc, name):
+    source = doc.getObject(str(name or ""))
+    if source is None or source.TypeId not in {"TechDraw::DrawViewPart", "TechDraw::DrawViewSection",
+                                               "TechDraw::DrawViewDetail", "TechDraw::DrawProjGroupItem"}:
+        raise WorkerError(f"TechDraw source view {name!r} not found", "unknown_object")
+    return source
+
+
+def m_gui_add_projection_group(params):
+    _gui_required()
+    doc = _doc(params.get("document"))
+    page = _techdraw_page(doc, params.get("page"))
+    source = doc.getObject(str(params.get("source_view") or ""))
+    if source is None:
+        raise WorkerError("source_view was not found", "unknown_object")
+    name = str(params.get("name") or f"{page.Name}_ProjectionGroup")
+    group = doc.addObject("TechDraw::DrawProjGroup", name)
+    if hasattr(source, "Source") and source.TypeId.startswith("TechDraw::"):
+        group.Source = [item[0] if isinstance(item, (tuple, list)) else item for item in source.Source]
+    else:
+        group.Source = [source]
+    if params.get("projection_type") is not None:
+        projection_type = str(params["projection_type"]).lower()
+        projection_type = {"first angle": "First angle", "third angle": "Third angle",
+                           "default": "Default"}.get(projection_type, str(params["projection_type"]))
+        group.ProjectionType = projection_type
+    else:
+        group.ProjectionType = "Third angle"
+    if params.get("scale") is not None:
+        group.Scale = float(params["scale"])
+    if params.get("spacing_x") is not None:
+        group.spacingX = float(params["spacing_x"])
+    if params.get("spacing_y") is not None:
+        group.spacingY = float(params["spacing_y"])
+    page.addView(group)
+    projections = params.get("projections") or ["Front", "Left", "Top"]
+    if not isinstance(projections, list) or not projections:
+        raise WorkerError("projections must be a non-empty list", "invalid_argument")
+    for projection in projections:
+        group.addProjection(str(projection))
+    doc.recompute()
+    return {"document": doc.Name, "page": page.Name, "object": group.Name,
+            "type": group.TypeId, "views": [view.Name for view in group.Views]}
+
+
+def m_gui_add_section_view(params):
+    _gui_required()
+    doc = _doc(params.get("document"))
+    page = _techdraw_page(doc, params.get("page"))
+    base = _techdraw_source(doc, params.get("base_view"))
+    name = str(params.get("name") or f"{page.Name}_Section")
+    section = doc.addObject("TechDraw::DrawViewSection", name)
+    section.Source = base.Source
+    section.BaseView = base
+    section.Direction = _vector(params.get("direction", [0, 1, 0]), "direction")
+    section.SectionNormal = _vector(params.get("normal", [-1, 0, 0]), "normal")
+    section.SectionOrigin = _vector(params.get("origin", [0, 0, 0]), "origin")
+    if params.get("section_symbol") is not None:
+        section.SectionSymbol = str(params["section_symbol"])
+    if params.get("cut_surface_display") is not None:
+        section.CutSurfaceDisplay = str(params["cut_surface_display"])
+    _techdraw_position(section, params)
+    page.addView(section)
+    doc.recompute()
+    return {"document": doc.Name, "page": page.Name, "object": section.Name,
+            "type": section.TypeId}
+
+
+def m_gui_add_detail_view(params):
+    _gui_required()
+    doc = _doc(params.get("document"))
+    page = _techdraw_page(doc, params.get("page"))
+    base = _techdraw_source(doc, params.get("base_view"))
+    name = str(params.get("name") or f"{page.Name}_Detail")
+    detail = doc.addObject("TechDraw::DrawViewDetail", name)
+    detail.Source = base.Source
+    detail.BaseView = base
+    detail.AnchorPoint = _vector(params.get("anchor", [0, 0, 0]), "anchor")
+    detail.Radius = float(params.get("radius", 10.0))
+    if detail.Radius <= 0:
+        raise WorkerError("radius must be positive", "invalid_argument")
+    _techdraw_position(detail, params)
+    page.addView(detail)
+    doc.recompute()
+    return {"document": doc.Name, "page": page.Name, "object": detail.Name,
+            "type": detail.TypeId}
+
+
+def m_gui_add_cosmetic(params):
+    _gui_required()
+    doc = _doc(params.get("document"))
+    view = _techdraw_source(doc, params.get("view"))
+    geometry = str(params.get("geometry") or "line").lower()
+    points = params.get("points") or []
+    if geometry in {"line", "vertex"} and len(points) != (2 if geometry == "line" else 1):
+        raise WorkerError(f"{geometry} requires {2 if geometry == 'line' else 1} points", "invalid_argument")
+    if geometry in {"circle", "arc"} and len(points) != 1:
+        raise WorkerError(f"{geometry} requires one center point", "invalid_argument")
+    vectors = [_vector(point, "points") for point in points]
+    if geometry == "line":
+        tag = view.makeCosmeticLine(vectors[0], vectors[1])
+    elif geometry == "vertex":
+        tag = view.makeCosmeticVertex(vectors[0])
+    elif geometry == "circle":
+        tag = view.makeCosmeticCircle(vectors[0], float(params.get("radius", 1.0)))
+    elif geometry == "arc":
+        tag = view.makeCosmeticCircleArc(vectors[0], float(params.get("radius", 1.0)),
+                                         float(params.get("start_angle", 0.0)),
+                                         float(params.get("end_angle", 360.0)))
+    elif geometry == "centerline":
+        subobjects = params.get("subobjects") or []
+        mode = {"vertical": 0, "horizontal": 1, "aligned": 2}.get(
+            str(params.get("mode", "vertical")).lower(), params.get("mode", 0))
+        tag = view.makeCenterLine([str(item) for item in subobjects], int(mode))
+    else:
+        raise WorkerError("geometry must be line, vertex, circle, arc, or centerline", "invalid_argument")
+    doc.recompute()
+    return {"document": doc.Name, "view": view.Name, "geometry": geometry, "tag": str(tag)}
 
 
 def m_manufacturing_report(params):
@@ -2087,7 +2649,24 @@ METHODS = {
     "gui_activate_page": m_gui_activate_page,
     "gui_update_view": m_gui_update_view,
     "gui_export_page": m_gui_export_page,
+    "gui_print_page": m_gui_print_page,
     "gui_capture_page": m_gui_capture_page,
+    "gui_capture_viewport": m_gui_capture_viewport,
+    "gui_camera": m_gui_camera,
+    "gui_set_display": m_gui_set_display,
+    "gui_selection": m_gui_selection,
+    "gui_clipping": m_gui_clipping,
+    "gui_workbench": m_gui_workbench,
+    "gui_diagnostics": m_gui_diagnostics,
+    "gui_update_page": m_gui_update_page,
+    "gui_set_template": m_gui_set_template,
+    "gui_add_annotation": m_gui_add_annotation,
+    "gui_add_dimension": m_gui_add_dimension,
+    "gui_add_balloon": m_gui_add_balloon,
+    "gui_add_projection_group": m_gui_add_projection_group,
+    "gui_add_section_view": m_gui_add_section_view,
+    "gui_add_detail_view": m_gui_add_detail_view,
+    "gui_add_cosmetic": m_gui_add_cosmetic,
     "gui_close": m_gui_close,
     "gui_status": m_gui_status,
     "manufacturing_report": m_manufacturing_report,

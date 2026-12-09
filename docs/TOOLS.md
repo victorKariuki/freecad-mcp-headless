@@ -158,6 +158,17 @@ FreeCAD GUI process and require a desktop display or a configured virtual X disp
 - `gui_export_page` exports SVG, PDF, or DXF through `TechDrawGui`.
 - `gui_capture_page` rasterises the TechDraw page scene to a guarded PNG preview.
 - `gui_status` and `gui_close_document` inspect and close the GUI session.
+- `gui_capture_viewport` captures a real OpenGL viewport; `gui_camera` controls standard views,
+  camera type, fit, zoom, rotation, pan, and axis-angle orientation.
+- `gui_set_display` controls visibility, display mode, colors, transparency, line width, and
+  selection style. `gui_selection` controls highlighted selections.
+- `gui_clipping`, `gui_workbench`, and `gui_diagnostics` control clipping planes, switch workbenches,
+  and report active page/document, camera, selection, clipping, and Qt health.
+- `gui_update_page` and `gui_set_template` edit page metadata and SVG title-block fields.
+- `gui_add_annotation`, `gui_add_dimension`, and `gui_add_balloon` add typed drawing callouts.
+- `gui_add_projection_group`, `gui_add_section_view`, and `gui_add_detail_view` add derived views.
+- `gui_add_cosmetic` adds lines, circles, arcs, vertices, and centerlines to a TechDraw view.
+- `gui_print_page` renders a page through the GUI print pipeline to PDF.
 
 The GUI worker is isolated from the headless worker. It does not expose arbitrary desktop input
 or shell execution; all output paths still pass through the workspace guard and output limit.

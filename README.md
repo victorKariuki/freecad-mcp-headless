@@ -113,6 +113,14 @@ MCP client configuration (mcporter / Claude Desktop / any stdio MCP client):
 | `gui_activate_page` / `gui_update_view` | Show and adjust a TechDraw page/view through `FreeCADGui` |
 | `gui_export_page` / `gui_close_document` | Export SVG/PDF/DXF and close the GUI document |
 | `gui_capture_page` | Capture a PNG preview of the actual rendered TechDraw page |
+| `gui_capture_viewport` / `gui_camera` | Real OpenGL viewport PNGs and camera/view controls |
+| `gui_set_display` / `gui_selection` | Visibility, display mode, colors, transparency, selection and highlighting |
+| `gui_clipping` / `gui_workbench` / `gui_diagnostics` | Clipping planes, workbench switching, and GUI health diagnostics |
+| `gui_update_page` / `gui_set_template` | TechDraw metadata, title-block fields, scales, and SVG templates |
+| `gui_add_annotation` / `gui_add_dimension` / `gui_add_balloon` | Add typed TechDraw annotations and callouts |
+| `gui_add_projection_group` / `gui_add_section_view` / `gui_add_detail_view` | Add projection, section, and detail views |
+| `gui_add_cosmetic` | Add TechDraw cosmetic lines, circles, arcs, vertices, and centerlines |
+| `gui_print_page` | Render a TechDraw page through the GUI print pipeline to PDF |
 | `manufacturing_report` | Report dimensions, solids, materials, and manufacturing readiness |
 | `prepare_simulation` | Prepare solver-neutral analysis metadata and loads |
 | `fem_capabilities` | Report available headless FEM and solver components |

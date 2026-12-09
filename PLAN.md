@@ -42,6 +42,10 @@ The fork now includes verified headless implementations for the planned extensio
 - GUI TechDraw control: optional isolated FreeCAD GUI worker for page activation, view updates,
   SVG/PDF/DXF export, and Qt-rendered PNG page previews through the native
   `FreeCADGui`/`TechDrawGui` APIs.
+- GUI viewport control: OpenGL screenshots, camera navigation, display modes, object styling,
+  selection/highlighting, clipping planes, workbench switching, and diagnostics.
+- Advanced TechDraw authoring: annotations, dimensions, balloons, projection groups, section and
+  detail views, cosmetic geometry/centerlines, template title-block fields, and GUI PDF printing.
 - Manufacturing: BOMs, dimensions, material metadata, and guarded project ZIP packages.
 - Materials/simulation: mass properties, solver preparation, and verified Gmsh/CalculiX static runs.
 - Production hardening: Flatpak support, opt-in arbitrary Python, path guards, timeouts,

@@ -22,7 +22,13 @@ def _run(server_args):
                 assert "measure" in names
                 assert "screenshot" in names
                 assert "gui_status" in names
-                assert {"undo", "redo", "gui_capture_page"} <= names
+                assert {
+                    "undo", "redo", "gui_capture_page", "gui_capture_viewport", "gui_camera",
+                    "gui_set_display", "gui_selection", "gui_clipping", "gui_workbench",
+                    "gui_diagnostics", "gui_update_page", "gui_set_template", "gui_add_annotation",
+                    "gui_add_dimension", "gui_add_balloon", "gui_add_projection_group",
+                    "gui_add_section_view", "gui_add_detail_view", "gui_add_cosmetic", "gui_print_page",
+                } <= names
 
                 info = await session.call_tool("freecad_info", {})
                 assert not info.isError

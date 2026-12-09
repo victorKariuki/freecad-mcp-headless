@@ -505,6 +505,16 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
         return result
 
     @server.tool()
+    def gui_print_page(page: str, path: str, document: str | None = None) -> dict:
+        """Render a TechDraw page through the GUI print pipeline to a guarded PDF."""
+        target = service.guard.write_path(path, extensions={".pdf"})
+        result = service.gui_call(
+            "gui_print_page", {"page": page, "path": str(target), "document": document}
+        )
+        service.check_output(target)
+        return result
+
+    @server.tool()
     def gui_capture_page(
         page: str,
         path: str,
@@ -530,6 +540,273 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
     def gui_status() -> dict:
         """Report documents and active document in the optional GUI worker."""
         return service.gui_call("gui_status")
+
+    @server.tool()
+    def gui_diagnostics() -> dict:
+        """Report GUI health, active workbench, selection, camera, and clipping state."""
+        return service.gui_call("gui_diagnostics")
+
+    @server.tool()
+    def gui_capture_viewport(
+        path: str,
+        standard: str | None = None,
+        width: int = 1600,
+        height: int = 1100,
+        fit: bool = True,
+        document: str | None = None,
+    ) -> dict:
+        """Capture a real OpenGL 3D viewport PNG."""
+        target = service.guard.png_path(path)
+        result = service.gui_call(
+            "gui_capture_viewport",
+            {"path": str(target), "standard": standard, "width": width, "height": height,
+             "fit": fit, "document": document},
+        )
+        service.check_output(target)
+        return result
+
+    @server.tool()
+    def gui_camera(
+        standard: str | None = None,
+        camera_type: str | None = None,
+        fit: bool = False,
+        zoom_in: int = 0,
+        zoom_out: int = 0,
+        rotate_left: int = 0,
+        rotate_right: int = 0,
+        pan: list[float] | None = None,
+        orientation: dict | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Control the GUI camera with standard views, zoom, rotation, pan, and orientation."""
+        return service.gui_call(
+            "gui_camera",
+            {key: value for key, value in {
+                "standard": standard, "camera_type": camera_type, "fit": fit,
+                "zoom_in": zoom_in, "zoom_out": zoom_out, "rotate_left": rotate_left,
+                "rotate_right": rotate_right, "pan": pan, "orientation": orientation,
+                "document": document,
+            }.items() if value is not None},
+        )
+
+    @server.tool()
+    def gui_set_display(
+        object: str,
+        visible: bool | None = None,
+        display_mode: str | None = None,
+        transparency: int | None = None,
+        shape_color: list[float] | None = None,
+        line_color: list[float] | None = None,
+        line_width: float | None = None,
+        selection_style: str | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Set object visibility, display mode, transparency, colors, and line style."""
+        return service.gui_call(
+            "gui_set_display",
+            {key: value for key, value in {
+                "object": object, "visible": visible, "display_mode": display_mode,
+                "transparency": transparency, "shapeColor": shape_color, "lineColor": line_color,
+                "line_width": line_width, "selection_style": selection_style,
+                "document": document,
+            }.items() if value is not None},
+        )
+
+    @server.tool()
+    def gui_selection(
+        objects: list[str] | None = None,
+        clear: bool = True,
+        highlight: bool = True,
+        document: str | None = None,
+    ) -> dict:
+        """Select and highlight model objects in the GUI."""
+        return service.gui_call(
+            "gui_selection", {"objects": objects or [], "clear": clear,
+                               "highlight": highlight, "document": document}
+        )
+
+    @server.tool()
+    def gui_clipping(
+        enabled: bool | None = None,
+        origin: list[float] | None = None,
+        normal: list[float] | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Enable or disable a 3D clipping plane with an origin and normal."""
+        return service.gui_call(
+            "gui_clipping", {"enabled": enabled, "origin": origin, "normal": normal,
+                              "document": document}
+        )
+
+    @server.tool()
+    def gui_workbench(name: str | None = None) -> dict:
+        """List workbenches or activate a named workbench."""
+        return service.gui_call("gui_workbench", {"name": name})
+
+    @server.tool()
+    def gui_update_page(
+        page: str,
+        label: str | None = None,
+        scale: float | None = None,
+        keep_updated: bool | None = None,
+        projection_type: str | None = None,
+        editable_texts: dict | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Update TechDraw page metadata, scale, projection, and title-block text."""
+        return service.gui_call(
+            "gui_update_page",
+            {key: value for key, value in {
+                "page": page, "label": label, "scale": scale, "keep_updated": keep_updated,
+                "projection_type": projection_type, "editable_texts": editable_texts,
+                "document": document,
+            }.items() if value is not None},
+        )
+
+    @server.tool()
+    def gui_set_template(
+        page: str,
+        path: str,
+        editable_texts: dict | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Set a guarded SVG TechDraw template and optionally edit title-block fields."""
+        target = service.guard.read_path(path, extensions={".svg"})
+        return service.gui_call(
+            "gui_set_template", {"page": page, "path": str(target),
+                                  "editable_texts": editable_texts, "document": document}
+        )
+
+    @server.tool()
+    def gui_add_annotation(
+        page: str,
+        text: str | list[str],
+        x: float = 100.0,
+        y: float = 100.0,
+        name: str | None = None,
+        rotation: float = 0.0,
+        scale: float = 1.0,
+        text_size: float | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Add a TechDraw annotation to a page."""
+        return service.gui_call("gui_add_annotation", {
+            "page": page, "text": text, "x": x, "y": y, "name": name,
+            "rotation": rotation, "scale": scale, "text_size": text_size, "document": document,
+        })
+
+    @server.tool()
+    def gui_add_dimension(
+        page: str,
+        references2d: list[list[str]],
+        x: float = 100.0,
+        y: float = 100.0,
+        name: str | None = None,
+        format_spec: str | None = None,
+        show_units: bool | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Add a TechDraw dimension using view/subelement references such as [view, Edge1]."""
+        return service.gui_call("gui_add_dimension", {
+            "page": page, "references2d": references2d, "x": x, "y": y, "name": name,
+            "format_spec": format_spec, "show_units": show_units, "document": document,
+        })
+
+    @server.tool()
+    def gui_add_balloon(
+        page: str,
+        source_view: str,
+        text: str,
+        x: float = 100.0,
+        y: float = 100.0,
+        name: str | None = None,
+        bubble_shape: str | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Add a TechDraw balloon tied to a source view."""
+        return service.gui_call("gui_add_balloon", {
+            "page": page, "source_view": source_view, "text": text, "x": x, "y": y,
+            "name": name, "bubble_shape": bubble_shape, "document": document,
+        })
+
+    @server.tool()
+    def gui_add_projection_group(
+        page: str,
+        source_view: str,
+        projections: list[str] | None = None,
+        projection_type: str | None = None,
+        scale: float | None = None,
+        spacing_x: float | None = None,
+        spacing_y: float | None = None,
+        name: str | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Add a TechDraw projection group from an existing part view."""
+        return service.gui_call("gui_add_projection_group", {
+            "page": page, "source_view": source_view, "projections": projections,
+            "projection_type": projection_type, "scale": scale, "spacing_x": spacing_x,
+            "spacing_y": spacing_y, "name": name, "document": document,
+        })
+
+    @server.tool()
+    def gui_add_section_view(
+        page: str,
+        base_view: str,
+        direction: list[float] | None = None,
+        normal: list[float] | None = None,
+        origin: list[float] | None = None,
+        x: float = 100.0,
+        y: float = 100.0,
+        name: str | None = None,
+        section_symbol: str | None = None,
+        cut_surface_display: str | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Add a TechDraw section view based on an existing part view."""
+        direction = direction or [0.0, 1.0, 0.0]
+        normal = normal or [-1.0, 0.0, 0.0]
+        origin = origin or [0.0, 0.0, 0.0]
+        return service.gui_call("gui_add_section_view", {
+            "page": page, "base_view": base_view, "direction": direction, "normal": normal,
+            "origin": origin, "x": x, "y": y, "name": name, "section_symbol": section_symbol,
+            "cut_surface_display": cut_surface_display, "document": document,
+        })
+
+    @server.tool()
+    def gui_add_detail_view(
+        page: str,
+        base_view: str,
+        anchor: list[float],
+        radius: float,
+        x: float = 100.0,
+        y: float = 100.0,
+        name: str | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Add a circular TechDraw detail view."""
+        return service.gui_call("gui_add_detail_view", {
+            "page": page, "base_view": base_view, "anchor": anchor, "radius": radius,
+            "x": x, "y": y, "name": name, "document": document,
+        })
+
+    @server.tool()
+    def gui_add_cosmetic(
+        view: str,
+        geometry: str,
+        points: list[list[float]] | None = None,
+        radius: float = 1.0,
+        start_angle: float = 0.0,
+        end_angle: float = 360.0,
+        subobjects: list[str] | None = None,
+        mode: str = "vertical",
+        document: str | None = None,
+    ) -> dict:
+        """Add TechDraw cosmetic line/circle/arc/vertex/centerline geometry."""
+        return service.gui_call("gui_add_cosmetic", {
+            "view": view, "geometry": geometry, "points": points, "radius": radius,
+            "start_angle": start_angle, "end_angle": end_angle, "subobjects": subobjects,
+            "mode": mode, "document": document,
+        })
 
     @server.tool()
     def manufacturing_report(objects: list[str] | None = None, document: str | None = None) -> dict:
@@ -728,7 +1005,12 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
             "create_drawing_page",
             "run_simulation",
             "gui_open_document", "gui_activate_page", "gui_update_view",
-            "gui_export_page", "gui_capture_page", "gui_close_document", "gui_status",
+            "gui_export_page", "gui_print_page", "gui_capture_page", "gui_capture_viewport", "gui_camera",
+            "gui_set_display", "gui_selection", "gui_clipping", "gui_workbench",
+            "gui_update_page", "gui_set_template", "gui_add_annotation", "gui_add_dimension",
+            "gui_add_balloon", "gui_add_projection_group", "gui_add_section_view",
+            "gui_add_detail_view", "gui_add_cosmetic", "gui_close_document", "gui_status",
+            "gui_diagnostics",
         ):
             server.remove_tool(tool)
 
