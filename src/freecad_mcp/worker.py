@@ -1014,6 +1014,60 @@ def m_create_drawing_page(params):
     }
 
 
+def m_manufacturing_report(params):
+    doc = _doc(params.get("document"))
+    shapes = list(_shapes(doc, params.get("objects")))
+    if not shapes:
+        raise WorkerError("no solid geometry found in the requested scope", "empty_selection")
+    parts = []
+    for obj, shape in shapes:
+        box = shape.BoundBox
+        parts.append({
+            "object": obj.Name,
+            "label": obj.Label,
+            "type": obj.TypeId,
+            "bbox_mm": [round(box.XLength, 4), round(box.YLength, 4), round(box.ZLength, 4)],
+            "volume_mm3": round(float(shape.Volume), 4),
+            "solids": len(shape.Solids),
+            "material": getattr(obj, "MaterialName", None),
+            "watertight_candidate": bool(shape.Solids) and not shape.isNull(),
+        })
+    return {
+        "document": doc.Name,
+        "parts": parts,
+        "manufacturing_ready": all(p["watertight_candidate"] for p in parts),
+    }
+
+
+def m_prepare_simulation(params):
+    doc = _doc(params.get("document"))
+    loads = params.get("loads") or []
+    if not isinstance(loads, list):
+        raise WorkerError("loads must be a list", "invalid_argument")
+    normalized = []
+    for index, load in enumerate(loads):
+        if not isinstance(load, dict) or not load.get("type"):
+            raise WorkerError(f"load {index} must contain a type", "invalid_argument")
+        entry = dict(load)
+        for key in ("magnitude", "x", "y", "z"):
+            if key in entry:
+                try:
+                    entry[key] = float(entry[key])
+                except (TypeError, ValueError) as exc:
+                    raise WorkerError(
+                        f"load {index} value {key!r} must be numeric", "invalid_argument"
+                    ) from exc
+        normalized.append(entry)
+    return {
+        "document": doc.Name,
+        "analysis_type": str(params.get("analysis_type") or "static_structural"),
+        "bodies": [obj.Name for obj, _ in _shapes(doc, params.get("objects"))],
+        "loads": normalized,
+        "solver": "not_run",
+        "note": "This prepares a solver-neutral analysis description; no FEM solver was run.",
+    }
+
+
 def m_validate(params):
     doc = _doc(params.get("document"))
     doc.recompute()
@@ -1494,6 +1548,8 @@ METHODS = {
     "physical_properties": m_physical_properties,
     "bom": m_bom,
     "create_drawing_page": m_create_drawing_page,
+    "manufacturing_report": m_manufacturing_report,
+    "prepare_simulation": m_prepare_simulation,
     "validate": m_validate,
     "execute": m_execute,
     "undo": m_undo,

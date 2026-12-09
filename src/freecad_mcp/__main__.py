@@ -49,6 +49,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="largest file the server will open, in bytes (default: 256 MiB)",
     )
     parser.add_argument(
+        "--max-output-size",
+        type=int,
+        default=int(os.environ.get("FREECAD_MCP_MAX_OUTPUT_SIZE", str(512 * 1024**2))),
+        help="maximum generated output size in bytes (default: 512 MiB)",
+    )
+    parser.add_argument(
+        "--max-script-size",
+        type=int,
+        default=int(os.environ.get("FREECAD_MCP_MAX_SCRIPT_SIZE", str(1024**2))),
+        help="maximum trusted Python script size in bytes (default: 1 MiB)",
+    )
+    parser.add_argument(
         "--read-only",
         action="store_true",
         help="expose only inspection and measurement tools (no model or output writes)",
@@ -93,6 +105,8 @@ def main(argv: list[str] | None = None) -> int:
         worker,
         allow_execute=args.allow_execute and not args.no_execute,
         read_only=args.read_only,
+        max_script_bytes=args.max_script_size,
+        max_output_bytes=args.max_output_size,
     )
     server = build_server(service)
     try:

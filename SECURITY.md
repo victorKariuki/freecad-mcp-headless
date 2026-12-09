@@ -15,6 +15,10 @@ followed *before* the comparison. The server refuses anything outside the direct
 **Size limit.** Files larger than `--max-file-size` (default 256 MiB) are rejected before FreeCAD
 opens them. Existing write targets are checked too, but generated output sizes are not capped.
 
+**Resource limits.** Generated outputs are checked against `--max-output-size` (default 512 MiB),
+and trusted Python is limited to `--max-script-size` (default 1 MiB). These are safety checks, not
+OS-level quotas.
+
 **Timeouts.** A call that exceeds `--timeout` kills the worker and returns a `timeout` error. The next
 call starts a fresh worker, so a hanging geometry operation cannot wedge the server.
 

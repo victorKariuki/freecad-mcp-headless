@@ -120,6 +120,12 @@ from a bundled safe template list. The page can be rendered/exported later by a 
 TechDraw session; `freecadcmd` can create and save the page but does not provide the
 GUI page renderer.
 
+## manufacturing_report / prepare_simulation
+
+`manufacturing_report` returns per-part bounding dimensions, volume, solids, material,
+and a basic watertight-solid readiness flag. `prepare_simulation` validates and returns
+solver-neutral analysis metadata and loads; it does not run FEM.
+
 ## list_documents / close_document
 
 Bookkeeping only. `close_document` without an argument closes the active document.

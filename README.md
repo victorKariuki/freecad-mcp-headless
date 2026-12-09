@@ -98,6 +98,8 @@ MCP client configuration (mcporter / Claude Desktop / any stdio MCP client):
 | `bill_of_materials` | Generate a grouped BOM |
 | `package_project` | Create a guarded ZIP project/manufacturing package |
 | `create_drawing_page` | Create native headless-compatible TechDraw pages and views |
+| `manufacturing_report` | Report dimensions, solids, materials, and manufacturing readiness |
+| `prepare_simulation` | Prepare solver-neutral analysis metadata and loads |
 | `execute_python` | Run trusted host Python inside the worker (opt-in, not sandboxed) |
 | `screenshot` | Flat-shaded PNG or dependency-free SVG without a GPU or display |
 | `worker_status` / `restart_worker` | Health and recovery |

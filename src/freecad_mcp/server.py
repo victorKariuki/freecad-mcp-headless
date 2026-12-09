@@ -27,11 +27,15 @@ class FreeCADService:
         *,
         allow_execute: bool = True,
         read_only: bool = False,
+        max_script_bytes: int = 1 * 1024 * 1024,
+        max_output_bytes: int = 512 * 1024 * 1024,
     ) -> None:
         self.guard = guard
         self.worker = worker or FreeCADWorker()
         self.read_only = read_only
         self.allow_execute = allow_execute and not read_only
+        self.max_script_bytes = max_script_bytes
+        self.max_output_bytes = max_output_bytes
 
     # -- helpers ---------------------------------------------------------
     def call(self, method: str, params: dict | None = None, *, timeout: float | None = None) -> dict:
@@ -50,6 +54,16 @@ class FreeCADService:
             if exc.detail:
                 message += f"\n\n{exc.detail}"
             raise ToolError(message) from exc
+
+    def check_output(self, path) -> None:
+        try:
+            size = path.stat().st_size
+        except OSError as exc:
+            raise ToolError(f"output could not be checked: {exc}") from exc
+        if size > self.max_output_bytes:
+            raise ToolError(
+                f"output is {size} bytes, larger than the limit of {self.max_output_bytes} bytes"
+            )
 
 
 def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> FastMCP:
@@ -316,6 +330,7 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
         with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             for path in files:
                 archive.write(path, arcname=path.name)
+        service.check_output(target)
         return {"path": str(target), "files": [path.name for path in files], "bytes": target.stat().st_size}
 
     @server.tool()
@@ -338,6 +353,24 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
                 "scale": scale,
                 "document": document,
             },
+        )
+
+    @server.tool()
+    def manufacturing_report(objects: list[str] | None = None, document: str | None = None) -> dict:
+        """Report dimensions, solids, materials, and basic manufacturing readiness."""
+        return service.call("manufacturing_report", {"objects": objects, "document": document})
+
+    @server.tool()
+    def prepare_simulation(
+        loads: list[dict] | None = None,
+        analysis_type: str = "static_structural",
+        objects: list[str] | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Prepare a solver-neutral analysis description without running a solver."""
+        return service.call(
+            "prepare_simulation",
+            {"loads": loads or [], "analysis_type": analysis_type, "objects": objects, "document": document},
         )
 
     @server.tool()
@@ -395,6 +428,8 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
             This tool is the escape hatch for anything the other tools do not cover;
             it can be disabled on the server with ``--no-execute``.
             """
+            if len(code.encode("utf-8")) > service.max_script_bytes:
+                raise ToolError(f"script exceeds the {service.max_script_bytes}-byte limit")
             return service.call("execute", {"document": document, "code": code})
 
     @server.tool()
@@ -455,6 +490,7 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
             "create_assembly", "add_component",
             "assign_material", "physical_properties", "bill_of_materials", "package_project",
             "create_drawing_page",
+            "manufacturing_report", "prepare_simulation",
         ):
             server.remove_tool(tool)
 
