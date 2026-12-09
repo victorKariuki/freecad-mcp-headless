@@ -17,7 +17,7 @@ opens them. Existing write targets are checked too, but generated output sizes a
 
 **Resource limits.** Generated outputs are checked against `--max-output-size` (default 512 MiB),
 and trusted Python is limited to `--max-script-size` (default 1 MiB). These are safety checks, not
-OS-level quotas.
+OS-level quotas; `worker_status` reports the active limits.
 
 **Timeouts.** A call that exceeds `--timeout` kills the worker and returns a `timeout` error. The next
 call starts a fresh worker, so a hanging geometry operation cannot wedge the server.

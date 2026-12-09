@@ -71,6 +71,8 @@ def test_read_only_stdio_workflow(fake_freecad, allowed_dir, sample_step):
                     "inspect_document", "measure", "bounding_box", "parameters", "worker_status",
                     "validate_document",
                     "list_components",
+                    "physical_properties", "bill_of_materials",
+                    "manufacturing_report", "prepare_simulation",
                 }
                 for tool, args in [
                     ("open_document", {"path": str(sample_step)}),

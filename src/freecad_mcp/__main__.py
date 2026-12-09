@@ -85,6 +85,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.timeout <= 0 or args.max_file_size <= 0 or args.max_output_size <= 0 or args.max_script_size <= 0:
+        raise SystemExit("timeout and size limits must be positive")
     logging.basicConfig(
         level=getattr(logging, args.log_level),
         stream=sys.stderr,

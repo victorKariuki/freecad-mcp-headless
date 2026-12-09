@@ -118,6 +118,7 @@ Full parameter documentation: `docs/TOOLS.md`.
   save, export, screenshot (both write files), parameter changes, recompute, restart and arbitrary Python.
 - **Python execution is disabled by default**; `--allow-execute` enables the trusted,
   unsandboxed `execute_python` tool. `--no-execute` remains a disabling alias.
+- **Generated output limits** are reported by `worker_status` and enforced after file-producing tools.
 - The worker never listens on a public interface: the TCP socket binds `127.0.0.1` on an ephemeral
   port and requires a random token in the handshake.
 

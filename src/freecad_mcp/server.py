@@ -25,7 +25,7 @@ class FreeCADService:
         guard: PathGuard,
         worker: FreeCADWorker | None = None,
         *,
-        allow_execute: bool = True,
+        allow_execute: bool = False,
         read_only: bool = False,
         max_script_bytes: int = 1 * 1024 * 1024,
         max_output_bytes: int = 512 * 1024 * 1024,
@@ -34,6 +34,8 @@ class FreeCADService:
         self.worker = worker or FreeCADWorker()
         self.read_only = read_only
         self.allow_execute = allow_execute and not read_only
+        if max_script_bytes <= 0 or max_output_bytes <= 0:
+            raise ValueError("resource limits must be positive")
         self.max_script_bytes = max_script_bytes
         self.max_output_bytes = max_output_bytes
 
@@ -42,7 +44,7 @@ class FreeCADService:
         if self.read_only and method not in {
             "info", "open", "close", "list_documents", "inspect", "measure",
             "bounding_box", "parameters", "validate", "list_components",
-            "physical_properties", "bom",
+            "physical_properties", "bom", "manufacturing_report", "prepare_simulation",
         }:
             raise ToolError("rejected: tool is disabled in read-only mode")
         try:
@@ -177,6 +179,7 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
         target_value = destination or f"{source}.bak"
         target = service.guard.backup_path(target_value)
         shutil.copy2(source, target)
+        service.check_output(target)
         return {"source": str(source), "backup": str(target), "bytes": target.stat().st_size}
 
     @server.tool()
@@ -187,6 +190,7 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
         if not source.exists():
             raise ToolError(f"backup does not exist: {source}")
         shutil.copy2(source, target)
+        service.check_output(target)
         return {"restored": str(target), "backup": str(source), "bytes": target.stat().st_size}
 
     @server.tool()
@@ -383,9 +387,11 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
         target = service.guard.write_path(path)
         fmt, target = format_for(target, format)
         target = service.guard.write_path(str(target))
-        return service.call(
+        result = service.call(
             "export", {"document": document, "path": str(target), "format": fmt}
         )
+        service.check_output(target)
+        return result
 
     @server.tool()
     def save_document(path: str | None = None, document: str | None = None) -> dict:
@@ -393,7 +399,10 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
         target = None
         if path:
             target = str(service.guard.write_path(path, extensions={".fcstd", ".fcstd1"}))
-        return service.call("save", {"document": document, "path": target})
+        result = service.call("save", {"document": document, "path": target})
+        if target:
+            service.check_output(service.guard.read_path(target, extensions={".fcstd", ".fcstd1"}))
+        return result
 
     @server.tool()
     def parameters(document: str | None = None) -> dict:
@@ -450,7 +459,7 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
             target = service.guard.png_path(path)
         else:
             target = service.guard.write_path(path)
-        return service.call(
+        result = service.call(
             "screenshot",
             {
                 "document": document,
@@ -460,6 +469,8 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
                 "height": max(200, min(4096, int(height))),
             },
         )
+        service.check_output(target)
+        return result
 
     @server.tool()
     def worker_status() -> dict:
@@ -469,6 +480,8 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
             "allowed_directories": service.guard.describe_roots(),
             "execute_enabled": service.allow_execute,
             "read_only": service.read_only,
+            "max_script_bytes": service.max_script_bytes,
+            "max_output_bytes": service.max_output_bytes,
             "log_tail": service.worker.last_log(15),
         }
 
@@ -488,9 +501,8 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
             "backup_document", "restore_document",
             "check_interference",
             "create_assembly", "add_component",
-            "assign_material", "physical_properties", "bill_of_materials", "package_project",
+            "assign_material", "package_project",
             "create_drawing_page",
-            "manufacturing_report", "prepare_simulation",
         ):
             server.remove_tool(tool)
 
