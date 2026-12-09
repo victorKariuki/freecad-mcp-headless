@@ -113,6 +113,13 @@ volume per grouped part.
 Creates a ZIP containing allowed input files. Paths are checked by the same workspace
 and size guards as CAD files.
 
+## create_drawing_page
+
+Creates a native `TechDraw::DrawPage` with `DrawViewPart` views. Templates are selected
+from a bundled safe template list. The page can be rendered/exported later by a GUI
+TechDraw session; `freecadcmd` can create and save the page but does not provide the
+GUI page renderer.
+
 ## list_documents / close_document
 
 Bookkeeping only. `close_document` without an argument closes the active document.

@@ -319,6 +319,28 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
         return {"path": str(target), "files": [path.name for path in files], "bytes": target.stat().st_size}
 
     @server.tool()
+    def create_drawing_page(
+        objects: list[str],
+        name: str = "DrawingPage",
+        template: str = "A4_Landscape_TD.svg",
+        directions: list[list[float]] | None = None,
+        scale: float = 1.0,
+        document: str | None = None,
+    ) -> dict:
+        """Create a native TechDraw page and views without requiring the GUI."""
+        return service.call(
+            "create_drawing_page",
+            {
+                "objects": objects,
+                "name": name,
+                "template": template,
+                "directions": directions,
+                "scale": scale,
+                "document": document,
+            },
+        )
+
+    @server.tool()
     def export_document(path: str, document: str | None = None, format: str | None = None) -> dict:
         """Export the document geometry to STEP, IGES, BREP, STL, OBJ, 3MF, DXF, SVG, AMF or FCStd.
 
@@ -432,6 +454,7 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
             "check_interference",
             "create_assembly", "add_component",
             "assign_material", "physical_properties", "bill_of_materials", "package_project",
+            "create_drawing_page",
         ):
             server.remove_tool(tool)
 

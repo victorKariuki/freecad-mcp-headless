@@ -962,6 +962,58 @@ def m_bom(params):
     return {"document": doc.Name, "parts": parts, "unique_parts": len(parts)}
 
 
+def m_create_drawing_page(params):
+    doc = _doc(params.get("document"))
+    page_name = str(params.get("name") or "DrawingPage")
+    template_name = str(params.get("template") or "A4_Landscape_TD.svg")
+    allowed_templates = {
+        "A4_Landscape_TD.svg": "ISO/A4_Landscape_TD.svg",
+        "A4_Landscape_blank.svg": "ISO/A4_Landscape_blank.svg",
+        "A3_Landscape_ISO5457_advanced.svg": "ISO/A3_Landscape_ISO5457_advanced.svg",
+        "Default_Template_A4_Landscape.svg": "Default_Template_A4_Landscape.svg",
+    }
+    relative_template = allowed_templates.get(template_name)
+    if relative_template is None:
+        raise WorkerError(f"unsupported drawing template {template_name!r}", "unsupported_template")
+    sources = params.get("objects") or []
+    if not isinstance(sources, list) or not sources:
+        raise WorkerError("objects must be a non-empty list", "invalid_argument")
+    page = doc.addObject("TechDraw::DrawPage", page_name)
+    template = doc.addObject("TechDraw::DrawSVGTemplate", f"{page_name}_Template")
+    template.Template = FreeCAD.getResourceDir() + "Mod/TechDraw/Templates/" + relative_template
+    page.Template = template
+    directions = params.get("directions") or [[0, 0, 1]] * len(sources)
+    if len(directions) != len(sources):
+        raise WorkerError("directions must match the number of objects", "invalid_argument")
+    scale = float(params.get("scale") or 1.0)
+    if not math.isfinite(scale) or scale <= 0:
+        raise WorkerError("scale must be positive and finite", "invalid_argument")
+    views = []
+    for index, source_name in enumerate(sources):
+        source = doc.getObject(source_name)
+        if source is None:
+            raise WorkerError(f"object {source_name!r} not found", "unknown_object")
+        direction = directions[index]
+        if not isinstance(direction, (list, tuple)) or len(direction) != 3:
+            raise WorkerError(f"direction {index} must be a three-item vector", "invalid_argument")
+        view = doc.addObject("TechDraw::DrawViewPart", f"{page_name}_View{index + 1}")
+        view.Source = [source]
+        view.Direction = FreeCAD.Vector(*(float(value) for value in direction))
+        view.Scale = scale
+        view.X = 100.0 + index * 100.0
+        view.Y = 100.0
+        page.addView(view)
+        views.append(view.Name)
+    doc.recompute()
+    return {
+        "document": doc.Name,
+        "page": page.Name,
+        "template": template.Template,
+        "views": views,
+        "rendering": "requires FreeCAD GUI; page object is headless-compatible",
+    }
+
+
 def m_validate(params):
     doc = _doc(params.get("document"))
     doc.recompute()
@@ -1441,6 +1493,7 @@ METHODS = {
     "assign_material": m_assign_material,
     "physical_properties": m_physical_properties,
     "bom": m_bom,
+    "create_drawing_page": m_create_drawing_page,
     "validate": m_validate,
     "execute": m_execute,
     "undo": m_undo,

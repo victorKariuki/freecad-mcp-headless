@@ -97,6 +97,7 @@ MCP client configuration (mcporter / Claude Desktop / any stdio MCP client):
 | `assign_material` / `physical_properties` | Attach materials and calculate mass properties |
 | `bill_of_materials` | Generate a grouped BOM |
 | `package_project` | Create a guarded ZIP project/manufacturing package |
+| `create_drawing_page` | Create native headless-compatible TechDraw pages and views |
 | `execute_python` | Run trusted host Python inside the worker (opt-in, not sandboxed) |
 | `screenshot` | Flat-shaded PNG or dependency-free SVG without a GPU or display |
 | `worker_status` / `restart_worker` | Health and recovery |
