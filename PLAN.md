@@ -28,3 +28,22 @@ Target: a production-usable MCP server for headless FreeCAD, published as a publ
 - No network access at runtime, no telemetry, no external services.
 - Typed file-tool path arguments are guarded before reaching FreeCAD. Trusted `execute_python`
   runs arbitrary host code and bypasses those guards; this is not a sandbox.
+
+## Extension phases
+
+The fork now includes verified headless implementations for the planned extension phases:
+
+- Parametric modeling: sketches, constraints, extrusion, revolve, loft, booleans, patterns,
+  fillets, chamfers, and transforms.
+- Reliability/recovery: guarded backups, snapshots, restore, and native document transactions.
+- Validation: shape validation, measurements, interference checks, and manufacturing reports.
+- Assemblies: linked component containers and component-tree inspection.
+- Technical drawings: native TechDraw pages/views plus headless SVG/DXF export support.
+- Manufacturing: BOMs, dimensions, material metadata, and guarded project ZIP packages.
+- Materials/simulation: mass properties, solver preparation, and verified Gmsh/CalculiX static runs.
+- Production hardening: Flatpak support, opt-in arbitrary Python, path guards, timeouts,
+  output/script limits, read-only mode, structured errors, tests, and CI.
+
+The native TechDraw page can be created headlessly; FreeCAD's GUI page renderer still requires
+opening the saved document in the GUI. The FEM path runs a bounded static tetrahedral analysis
+and reports parsed displacement/stress maxima in JSON.
