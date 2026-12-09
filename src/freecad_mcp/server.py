@@ -65,6 +65,24 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
         return service.call("create_document", {"name": name})
 
     @server.tool()
+    def create_sketch(
+        geometry: list[dict],
+        constraints: list[dict] | None = None,
+        name: str | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Create a planar sketch from typed geometry and common constraints."""
+        return service.call(
+            "create_sketch",
+            {
+                "geometry": geometry,
+                "constraints": constraints or [],
+                "name": name,
+                "document": document,
+            },
+        )
+
+    @server.tool()
     def open_document(path: str, name: str | None = None) -> dict:
         """Open a CAD file and make it the active document.
 
@@ -149,6 +167,26 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
                 "operation": operation,
                 "first": first,
                 "second": second,
+                "name": name,
+                "document": document,
+            },
+        )
+
+    @server.tool()
+    def extrude_sketch(
+        sketch: str,
+        height: float | None = None,
+        direction: list[float] | None = None,
+        name: str | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Create a solid by extruding one closed planar sketch wire."""
+        return service.call(
+            "extrude_sketch",
+            {
+                "sketch": sketch,
+                "height": height,
+                "direction": direction,
                 "name": name,
                 "document": document,
             },
@@ -280,6 +318,8 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
             "export_document", "save_document", "set_parameter", "recompute",
             "screenshot", "restart_worker", "create_document", "create_primitive",
             "boolean_operation", "transform_object",
+            "create_sketch",
+            "extrude_sketch",
         ):
             server.remove_tool(tool)
 

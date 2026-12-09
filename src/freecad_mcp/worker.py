@@ -224,6 +224,118 @@ def m_create_document(params):
     return _doc_summary(doc)
 
 
+def _xy(value, key):
+    if not isinstance(value, (list, tuple)) or len(value) != 2:
+        raise WorkerError(f"{key} must be a two-item coordinate", "invalid_argument")
+    try:
+        result = [float(value[0]), float(value[1])]
+    except (TypeError, ValueError) as exc:
+        raise WorkerError(f"{key} coordinates must be numeric", "invalid_argument") from exc
+    if not all(math.isfinite(v) for v in result):
+        raise WorkerError(f"{key} coordinates must be finite", "invalid_argument")
+    return result
+
+
+def m_create_sketch(params):
+    import Part
+    import Sketcher
+
+    requested_document = params.get("document")
+    if requested_document:
+        doc = _doc(requested_document)
+    elif FreeCAD.ActiveDocument is not None:
+        doc = FreeCAD.ActiveDocument
+    else:
+        doc = FreeCAD.newDocument("Untitled")
+    name = str(params.get("name") or "Sketch")
+    geometry = params.get("geometry") or []
+    if not isinstance(geometry, list):
+        raise WorkerError("geometry must be a list", "invalid_argument")
+    sketch = doc.addObject("Sketcher::SketchObject", name)
+    created = []
+    for index, item in enumerate(geometry):
+        if not isinstance(item, dict):
+            raise WorkerError(f"geometry item {index} must be an object", "invalid_argument")
+        kind = str(item.get("type") or "").lower()
+        if kind == "line":
+            start = _xy(item.get("start"), f"geometry[{index}].start")
+            end = _xy(item.get("end"), f"geometry[{index}].end")
+            shape = Part.LineSegment(FreeCAD.Vector(*start, 0), FreeCAD.Vector(*end, 0))
+        elif kind == "circle":
+            center = _xy(item.get("center"), f"geometry[{index}].center")
+            radius = float(item.get("radius"))
+            if not math.isfinite(radius) or radius <= 0:
+                raise WorkerError(f"geometry[{index}].radius must be positive", "invalid_argument")
+            shape = Part.Circle(FreeCAD.Vector(*center, 0), FreeCAD.Vector(0, 0, 1), radius)
+        elif kind == "arc":
+            center = _xy(item.get("center"), f"geometry[{index}].center")
+            radius = float(item.get("radius"))
+            start = float(item.get("start_angle"))
+            end = float(item.get("end_angle"))
+            if not all(math.isfinite(v) for v in (radius, start, end)) or radius <= 0:
+                raise WorkerError(f"geometry[{index}] has invalid arc values", "invalid_argument")
+            shape = Part.ArcOfCircle(
+                Part.Circle(FreeCAD.Vector(*center, 0), FreeCAD.Vector(0, 0, 1), radius),
+                start,
+                end,
+            )
+        else:
+            raise WorkerError(
+                f"unsupported sketch geometry {kind!r}; expected line, circle or arc",
+                "unsupported_geometry",
+            )
+        created.append(sketch.addGeometry(shape, False))
+
+    constraint_results = []
+    for index, item in enumerate(params.get("constraints") or []):
+        if not isinstance(item, dict):
+            raise WorkerError(f"constraint {index} must be an object", "invalid_argument")
+        kind = str(item.get("type") or "").lower()
+        try:
+            geometry_index = int(item.get("geometry"))
+            if kind in {"horizontal", "vertical"}:
+                constraint = Sketcher.Constraint(kind.title(), geometry_index)
+            elif kind == "coincident":
+                other = int(item.get("other_geometry"))
+                point = int(item.get("point", 1))
+                other_point = int(item.get("other_point", 1))
+                constraint = Sketcher.Constraint(
+                    "Coincident", geometry_index, point, other, other_point
+                )
+            elif kind in {"parallel", "perpendicular", "tangent", "equal"}:
+                other = int(item.get("other_geometry"))
+                constraint = Sketcher.Constraint(kind.title(), geometry_index, other)
+            elif kind in {"distance", "distance_x", "distance_y", "radius", "diameter"}:
+                value = float(item.get("value"))
+                if not math.isfinite(value) or value <= 0:
+                    raise ValueError("constraint value must be positive and finite")
+                constraint_type = {
+                    "distance": "Distance",
+                    "distance_x": "DistanceX",
+                    "distance_y": "DistanceY",
+                    "radius": "Radius",
+                    "diameter": "Diameter",
+                }[kind]
+                constraint = Sketcher.Constraint(constraint_type, geometry_index, value)
+            else:
+                raise WorkerError(
+                    f"unsupported sketch constraint {kind!r}", "unsupported_constraint"
+                )
+            constraint_results.append(sketch.addConstraint(constraint))
+        except WorkerError:
+            raise
+        except (KeyError, TypeError, ValueError, IndexError) as exc:
+            raise WorkerError(f"invalid constraint {index}: {exc}", "invalid_constraint") from exc
+    doc.recompute()
+    return {
+        "document": doc.Name,
+        "sketch": sketch.Name,
+        "geometry_count": len(created),
+        "constraint_count": len(constraint_results),
+        "degrees_of_freedom": sketch.SolverMessages if hasattr(sketch, "SolverMessages") else None,
+    }
+
+
 def m_info(params):
     version = FreeCAD.Version()
     return {
@@ -607,6 +719,54 @@ def m_boolean(params):
         "operation": operation,
         "inputs": [first.Name, second.Name],
         "volume_mm3": round(float(shape.Volume), 4),
+    }
+
+
+def m_extrude_sketch(params):
+    import Part
+
+    doc = _doc(params.get("document"))
+    sketch_name = params.get("sketch")
+    if not sketch_name:
+        raise WorkerError("sketch is required", "invalid_argument")
+    sketch = doc.getObject(sketch_name)
+    if sketch is None:
+        raise WorkerError(f"sketch {sketch_name!r} not found", "unknown_object")
+    wires = list(getattr(sketch.Shape, "Wires", []) or [])
+    if not wires:
+        raise WorkerError("sketch contains no wire geometry", "invalid_shape")
+    if len(wires) != 1 or not wires[0].isClosed():
+        raise WorkerError("extrusion requires exactly one closed sketch wire", "invalid_shape")
+    try:
+        face = Part.Face(wires[0])
+    except Exception as exc:
+        raise WorkerError(f"sketch wire cannot form a face: {exc}", "invalid_shape") from exc
+    direction = params.get("direction")
+    if direction is None:
+        try:
+            height = float(params.get("height"))
+        except (TypeError, ValueError) as exc:
+            raise WorkerError("height must be numeric when direction is omitted", "invalid_argument") from exc
+        direction = [0.0, 0.0, height]
+    if not isinstance(direction, (list, tuple)) or len(direction) != 3:
+        raise WorkerError("direction must be a three-item vector", "invalid_argument")
+    try:
+        vector = FreeCAD.Vector(*(float(value) for value in direction))
+    except (TypeError, ValueError) as exc:
+        raise WorkerError("direction values must be numeric", "invalid_argument") from exc
+    if vector.Length <= 0 or not math.isfinite(vector.Length):
+        raise WorkerError("extrusion direction must have positive length", "invalid_argument")
+    name = str(params.get("name") or f"{sketch.Name}_Extrusion")
+    result = doc.addObject("Part::Feature", name)
+    result.Label = name
+    result.Shape = face.extrude(vector)
+    doc.recompute()
+    return {
+        "document": doc.Name,
+        "object": result.Name,
+        "source_sketch": sketch.Name,
+        "direction_mm": [vector.x, vector.y, vector.z],
+        "volume_mm3": round(float(result.Shape.Volume), 4),
     }
 
 
@@ -1111,6 +1271,7 @@ METHODS = {
     "ping": m_ping,
     "info": m_info,
     "create_document": m_create_document,
+    "create_sketch": m_create_sketch,
     "open": m_open,
     "list_documents": m_list_documents,
     "close": m_close,
@@ -1124,6 +1285,7 @@ METHODS = {
     "recompute": m_recompute,
     "create_primitive": m_create_primitive,
     "boolean": m_boolean,
+    "extrude_sketch": m_extrude_sketch,
     "transform": m_transform,
     "validate": m_validate,
     "execute": m_execute,

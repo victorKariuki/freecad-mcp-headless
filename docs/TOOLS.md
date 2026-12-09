@@ -35,6 +35,19 @@ FreeCAD type ids found (`Part::Box`, `PartDesign::Pad`, …).
 
 Creates an empty document. The optional `name` is used as its label.
 
+## create_sketch
+
+Creates a planar `Sketcher::SketchObject`. Geometry items support `line`, `circle`,
+and `arc`. Common constraints include `horizontal`, `vertical`, `coincident`,
+`parallel`, `perpendicular`, `tangent`, `equal`, `distance`, `distance_x`,
+`distance_y`, `radius`, and `diameter`.
+
+Example line geometry:
+
+```json
+{"type":"line", "start":[0,0], "end":[40,0]}
+```
+
 ## create_primitive
 
 Creates a typed `Part::Feature` from one of these primitive kinds:
@@ -58,6 +71,11 @@ FreeCAD shape errors. It returns `valid`, `checked_objects`, and an `issues` lis
 
 Creates a new `Part::Feature` from two solid objects. `operation` is `fuse`, `cut`,
 or `common`; `first` and `second` are object names. Inputs are preserved.
+
+## extrude_sketch
+
+Creates a solid from exactly one closed sketch wire. Supply a positive `height`
+for a Z extrusion or a three-item `direction` vector in millimetres.
 
 ## transform_object
 
