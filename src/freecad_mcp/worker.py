@@ -770,6 +770,53 @@ def m_extrude_sketch(params):
     }
 
 
+def m_edge_feature(params):
+    doc = _doc(params.get("document"))
+    object_name = params.get("object")
+    operation = str(params.get("operation") or "").lower()
+    if operation not in {"fillet", "chamfer"}:
+        raise WorkerError("operation must be fillet or chamfer", "unsupported_operation")
+    obj, shape = _object_with_shape(doc, object_name)
+    try:
+        size = float(params.get("size"))
+    except (TypeError, ValueError) as exc:
+        raise WorkerError("size must be numeric", "invalid_argument") from exc
+    if not math.isfinite(size) or size <= 0:
+        raise WorkerError("size must be positive and finite", "invalid_argument")
+    edge_numbers = params.get("edges")
+    if edge_numbers is None:
+        edges = list(shape.Edges)
+    else:
+        if not isinstance(edge_numbers, list) or not edge_numbers:
+            raise WorkerError("edges must be a non-empty list", "invalid_argument")
+        try:
+            edges = [shape.Edges[int(index) - 1] for index in edge_numbers]
+        except (TypeError, ValueError, IndexError) as exc:
+            raise WorkerError("edges must contain valid one-based edge indices", "invalid_argument") from exc
+    try:
+        if operation == "fillet":
+            result_shape = shape.makeFillet(size, edges)
+        else:
+            result_shape = shape.makeChamfer(size, edges)
+    except Exception as exc:
+        raise WorkerError(f"{operation} failed: {exc}", "feature_failed") from exc
+    if result_shape.isNull():
+        raise WorkerError(f"{operation} produced a null shape", "feature_failed")
+    name = str(params.get("name") or f"{obj.Name}_{operation.title()}")
+    result = doc.addObject("Part::Feature", name)
+    result.Label = name
+    result.Shape = result_shape
+    doc.recompute()
+    return {
+        "document": doc.Name,
+        "object": result.Name,
+        "source": obj.Name,
+        "operation": operation,
+        "size_mm": size,
+        "volume_mm3": round(float(result_shape.Volume), 4),
+    }
+
+
 def m_transform(params):
     doc = _doc(params.get("document"))
     object_name = params.get("object")
@@ -1539,6 +1586,7 @@ METHODS = {
     "create_primitive": m_create_primitive,
     "boolean": m_boolean,
     "extrude_sketch": m_extrude_sketch,
+    "edge_feature": m_edge_feature,
     "transform": m_transform,
     "interference": m_interference,
     "create_assembly": m_create_assembly,

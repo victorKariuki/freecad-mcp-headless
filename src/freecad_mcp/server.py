@@ -234,6 +234,28 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
         )
 
     @server.tool()
+    def edge_feature(
+        operation: str,
+        object: str,
+        size: float,
+        edges: list[int] | None = None,
+        name: str | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Apply a fillet or chamfer to all or selected one-based edge indices."""
+        return service.call(
+            "edge_feature",
+            {
+                "operation": operation,
+                "object": object,
+                "size": size,
+                "edges": edges,
+                "name": name,
+                "document": document,
+            },
+        )
+
+    @server.tool()
     def transform_object(
         object: str,
         translation: dict | None = None,
@@ -498,6 +520,7 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
             "boolean_operation", "transform_object",
             "create_sketch",
             "extrude_sketch",
+            "edge_feature",
             "backup_document", "restore_document",
             "check_interference",
             "create_assembly", "add_component",

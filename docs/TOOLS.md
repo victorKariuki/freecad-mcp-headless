@@ -83,6 +83,11 @@ or `common`; `first` and `second` are object names. Inputs are preserved.
 Creates a solid from exactly one closed sketch wire. Supply a positive `height`
 for a Z extrusion or a three-item `direction` vector in millimetres.
 
+## edge_feature
+
+Applies a `fillet` or `chamfer` of the requested size in millimetres. Omit `edges`
+to process all edges, or pass one-based edge indices to select specific edges.
+
 ## transform_object
 
 Sets an object's placement. `translation` uses `x`, `y`, and `z` in millimetres.
