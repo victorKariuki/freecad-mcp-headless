@@ -505,6 +505,23 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
         return result
 
     @server.tool()
+    def gui_capture_page(
+        page: str,
+        path: str,
+        width: int = 1600,
+        height: int = 1100,
+        document: str | None = None,
+    ) -> dict:
+        """Capture a PNG preview of the rendered TechDraw page scene."""
+        target = service.guard.png_path(path)
+        result = service.gui_call(
+            "gui_capture_page",
+            {"page": page, "path": str(target), "width": width, "height": height, "document": document},
+        )
+        service.check_output(target)
+        return result
+
+    @server.tool()
     def gui_close_document(document: str | None = None) -> dict:
         """Close a document in the optional FreeCAD GUI worker."""
         return service.gui_call("gui_close", {"document": document})
@@ -618,6 +635,16 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
         """Re-evaluate the document timeline after external changes."""
         return service.call("recompute", {"document": document})
 
+    @server.tool()
+    def undo(document: str | None = None) -> dict:
+        """Undo the latest document transaction or edit."""
+        return service.call("undo", {"document": document})
+
+    @server.tool()
+    def redo(document: str | None = None) -> dict:
+        """Redo the latest undone document edit."""
+        return service.call("redo", {"document": document})
+
     if service.allow_execute:
 
         @server.tool()
@@ -687,7 +714,7 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
     if service.read_only:
         for tool in (
             "export_document", "save_document", "set_parameter", "recompute",
-            "screenshot", "restart_worker", "create_document", "create_primitive",
+            "screenshot", "restart_worker", "undo", "redo", "create_document", "create_primitive",
             "boolean_operation", "transform_object",
             "create_sketch",
             "extrude_sketch",
@@ -701,7 +728,7 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
             "create_drawing_page",
             "run_simulation",
             "gui_open_document", "gui_activate_page", "gui_update_view",
-            "gui_export_page", "gui_close_document", "gui_status",
+            "gui_export_page", "gui_capture_page", "gui_close_document", "gui_status",
         ):
             server.remove_tool(tool)
 

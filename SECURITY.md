@@ -10,7 +10,7 @@ followed *before* the comparison. The server refuses anything outside the direct
 `--allow-path` (default: the working directory). `..` traversal and link escapes are covered by tests.
 
 **Extension allow-list.** Reads: `.FCStd`, `.step/.stp`, `.iges/.igs`, `.brep`, `.stl`, `.obj`,
-`.3mf`, `.dxf`, `.svg`, `.amf`. Writes additionally allow `.png`, `.csv`, `.txt`, `.json`.
+`.3mf`, `.dxf`, `.svg`, `.amf`. Writes additionally allow `.png`, `.pdf`, `.csv`, `.txt`, `.json`.
 
 **Size limit.** Files larger than `--max-file-size` (default 256 MiB) are rejected before FreeCAD
 opens them. Existing write targets are checked too, but generated output sizes are not capped.
@@ -29,8 +29,9 @@ worker never opens a port that is reachable from the network.
 **No network use.** The server makes no outbound requests and sends no telemetry.
 
 **Tool-level read-only mode.** `--read-only` removes save/export/screenshot, parameter changes,
-recompute, restart and arbitrary Python from the MCP surface. Inspection, measurement and
-open/close session bookkeeping remain available. It is not an OS-level filesystem sandbox.
+recompute, undo/redo, GUI control, restart and arbitrary Python from the MCP surface. Inspection,
+measurement and open/close session bookkeeping remain available. It is not an OS-level filesystem
+sandbox.
 
 ## What is *not* enforced
 

@@ -40,7 +40,8 @@ The fork now includes verified headless implementations for the planned extensio
 - Assemblies: linked component containers and component-tree inspection.
 - Technical drawings: native TechDraw pages/views plus headless SVG/DXF export support.
 - GUI TechDraw control: optional isolated FreeCAD GUI worker for page activation, view updates,
-  and SVG/PDF/DXF export through the native `FreeCADGui`/`TechDrawGui` APIs.
+  SVG/PDF/DXF export, and Qt-rendered PNG page previews through the native
+  `FreeCADGui`/`TechDrawGui` APIs.
 - Manufacturing: BOMs, dimensions, material metadata, and guarded project ZIP packages.
 - Materials/simulation: mass properties, solver preparation, and verified Gmsh/CalculiX static runs.
 - Production hardening: Flatpak support, opt-in arbitrary Python, path guards, timeouts,

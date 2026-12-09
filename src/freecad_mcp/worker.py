@@ -28,9 +28,12 @@ import FreeCAD  # type: ignore  # provided by freecadcmd
 try:  # Only available when this file is executed by the GUI executable.
     import FreeCADGui  # type: ignore
     import TechDrawGui  # type: ignore
+    from PySide import QtCore, QtGui  # type: ignore
 except ImportError:  # pragma: no cover - exercised by freecadcmd, not unit Python
     FreeCADGui = None
     TechDrawGui = None
+    QtCore = None
+    QtGui = None
 
 PROTOCOL_VERSION = 1
 MAX_TRACEBACK = 4000
@@ -1292,6 +1295,48 @@ def m_gui_export_page(params):
             "bytes": os.path.getsize(path), "format": os.path.splitext(path)[1].lower().lstrip(".")}
 
 
+def m_gui_capture_page(params):
+    """Rasterise the actual TechDraw scene through Qt, not the 3D viewport."""
+    _gui_required()
+    if QtCore is None or QtGui is None:
+        raise WorkerError("PySide Qt bindings are unavailable in the GUI worker", "gui_unavailable")
+    doc = _doc(params.get("document"))
+    page_name = str(params.get("page") or "")
+    path = str(params.get("path") or "")
+    page = doc.getObject(page_name)
+    if page is None or page.TypeId != "TechDraw::DrawPage":
+        raise WorkerError(f"TechDraw page {page_name!r} not found", "unknown_object")
+    if not path.lower().endswith(".png"):
+        raise WorkerError("TechDraw page preview requires a .png path", "invalid_argument")
+    width = int(params.get("width") or 1600)
+    height = int(params.get("height") or 1100)
+    if width < 200 or height < 200 or width > 4096 or height > 4096:
+        raise WorkerError("preview dimensions must be between 200 and 4096 pixels", "invalid_argument")
+    doc.recompute()
+    page.ViewObject.show()
+    scene = TechDrawGui.getSceneForPage(page)
+    if scene is None:
+        raise WorkerError("TechDraw page scene is unavailable", "gui_unavailable")
+    image = QtGui.QImage(width, height, QtGui.QImage.Format_ARGB32)
+    image.fill(QtGui.QColor("white"))
+    painter = QtGui.QPainter(image)
+    try:
+        painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
+        painter.setRenderHint(QtGui.QPainter.TextAntialiasing, True)
+        scene_rect = scene.sceneRect()
+        if scene_rect.isEmpty():
+            raise WorkerError("TechDraw page scene is empty", "export_failed")
+        scene.render(painter, QtCore.QRectF(0, 0, width, height), scene_rect,
+                    QtCore.Qt.KeepAspectRatio)
+    finally:
+        painter.end()
+    if not image.save(path, "PNG"):
+        raise WorkerError(f"could not save TechDraw preview {path}", "export_failed")
+    FreeCADGui.updateGui()
+    return {"document": doc.Name, "page": page.Name, "path": path,
+            "bytes": os.path.getsize(path), "width": width, "height": height, "format": "png"}
+
+
 def m_gui_close(params):
     _gui_required()
     doc = _doc(params.get("document"))
@@ -2042,6 +2087,7 @@ METHODS = {
     "gui_activate_page": m_gui_activate_page,
     "gui_update_view": m_gui_update_view,
     "gui_export_page": m_gui_export_page,
+    "gui_capture_page": m_gui_capture_page,
     "gui_close": m_gui_close,
     "gui_status": m_gui_status,
     "manufacturing_report": m_manufacturing_report,

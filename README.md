@@ -15,9 +15,9 @@ MCP client  <--stdio-->  freecad-mcp-headless  <--TCP-->  freecadcmd worker (per
 ## Why
 
 FreeCAD ships a full Python API but no MCP server. The community MCP projects require a running
-FreeCAD **GUI** with an RPC socket, which rules out servers and containers. This project has no GUI
-dependency at all: it starts `freecadcmd`, keeps one worker alive, and speaks a small JSON protocol
-over loopback TCP.
+FreeCAD **GUI** with an RPC socket, which rules out servers and containers. The default mode has no
+GUI dependency: it starts `freecadcmd`, keeps one worker alive, and speaks a small JSON protocol
+over loopback TCP. The opt-in `--gui` mode starts a separate GUI worker for TechDraw rendering.
 
 ## Status
 
@@ -96,6 +96,7 @@ MCP client configuration (mcporter / Claude Desktop / any stdio MCP client):
 | `save_document` | Save as `.FCStd`, optionally with a copy |
 | `parameters` / `set_parameter` | Read and drive FreeCAD expressions, then rebuild |
 | `recompute` | Re-evaluate the document timeline |
+| `undo` / `redo` | Navigate the native FreeCAD document undo stack |
 | `create_primitive` | Create a box, cylinder, sphere, cone, or torus with millimetre dimensions |
 | `validate_document` | Check document shapes for empty, non-finite, or invalid geometry |
 | `backup_document` / `restore_document` | Create and restore guarded FCStd backups |
@@ -111,6 +112,7 @@ MCP client configuration (mcporter / Claude Desktop / any stdio MCP client):
 | `gui_open_document` / `gui_status` | Open and inspect a document in the optional FreeCAD GUI worker |
 | `gui_activate_page` / `gui_update_view` | Show and adjust a TechDraw page/view through `FreeCADGui` |
 | `gui_export_page` / `gui_close_document` | Export SVG/PDF/DXF and close the GUI document |
+| `gui_capture_page` | Capture a PNG preview of the actual rendered TechDraw page |
 | `manufacturing_report` | Report dimensions, solids, materials, and manufacturing readiness |
 | `prepare_simulation` | Prepare solver-neutral analysis metadata and loads |
 | `fem_capabilities` | Report available headless FEM and solver components |

@@ -1,9 +1,11 @@
 # Tool reference
 
-With `--read-only`, only `freecad_info`, `open_document`, `close_document`,
-`list_documents`, `inspect_document`, `measure`, `bounding_box`, `parameters`,
-`validate_document`, `list_components` and `worker_status` are exposed. Opening/closing changes only the worker session; exports and
-screenshots are disabled because they write files.
+With `--read-only`, only inspection/session tools are exposed: `freecad_info`, `open_document`,
+`close_document`, `list_documents`, `inspect_document`, `measure`, `bounding_box`, `parameters`,
+`validate_document`, `list_components`, `physical_properties`, `bill_of_materials`,
+`manufacturing_report`, `prepare_simulation`, `fem_capabilities`, and `worker_status`.
+Opening/closing changes only the worker session; all model edits, undo/redo, GUI controls, and
+file-producing tools are disabled.
 
 Every tool returns JSON. Lengths are millimetres, areas mm², volumes mm³.
 Document arguments accept the internal name (`fc_smoke`), the label, or the file stem.
@@ -154,6 +156,7 @@ FreeCAD GUI process and require a desktop display or a configured virtual X disp
 - `gui_activate_page` shows a `TechDraw::DrawPage`.
 - `gui_update_view` changes a view's scale, position, or projection direction.
 - `gui_export_page` exports SVG, PDF, or DXF through `TechDrawGui`.
+- `gui_capture_page` rasterises the TechDraw page scene to a guarded PNG preview.
 - `gui_status` and `gui_close_document` inspect and close the GUI session.
 
 The GUI worker is isolated from the headless worker. It does not expose arbitrary desktop input
@@ -228,6 +231,11 @@ The second form requires `Width` to be a spreadsheet alias.
 ## recompute
 
 Re-evaluates the document timeline. Useful after `execute_python` touched properties directly.
+
+## undo / redo
+
+Navigate the native FreeCAD document undo stack. `undo` returns `undo_disabled` when the
+document has disabled undo recording; `redo` reapplies the latest undone edit.
 
 ## execute_python
 
