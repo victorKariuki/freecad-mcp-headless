@@ -73,6 +73,12 @@ Back up or restore `.FCStd` files within the allowed workspace. If no destinatio
 provided, the backup uses `<file>.bak`. Restoring a file does not automatically replace
 an already-open in-memory document; close and reopen it after restoration.
 
+## snapshot_document / transaction
+
+`snapshot_document` saves a copy without changing the active document path.
+`transaction` supports `begin`, `commit`, and `rollback` using FreeCAD's native
+document transaction system.
+
 ## boolean_operation
 
 Creates a new `Part::Feature` from two solid objects. `operation` is `fuse`, `cut`,

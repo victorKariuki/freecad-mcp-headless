@@ -194,6 +194,21 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
         return {"restored": str(target), "backup": str(source), "bytes": target.stat().st_size}
 
     @server.tool()
+    def snapshot_document(path: str, document: str | None = None) -> dict:
+        """Save a document copy without changing its active file path."""
+        target = service.guard.write_path(path, extensions={".fcstd", ".fcstd1"})
+        result = service.call("snapshot", {"document": document, "path": str(target)})
+        service.check_output(target)
+        return result
+
+    @server.tool()
+    def transaction(operation: str, name: str | None = None, document: str | None = None) -> dict:
+        """Begin, commit, or roll back a native FreeCAD document transaction."""
+        return service.call(
+            "transaction", {"operation": operation, "name": name, "document": document}
+        )
+
+    @server.tool()
     def boolean_operation(
         operation: str,
         first: str,
@@ -522,6 +537,7 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
             "extrude_sketch",
             "edge_feature",
             "backup_document", "restore_document",
+            "snapshot_document", "transaction",
             "check_interference",
             "create_assembly", "add_component",
             "assign_material", "package_project",

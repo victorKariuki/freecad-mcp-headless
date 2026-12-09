@@ -399,6 +399,35 @@ def m_save(params):
     return {"saved": doc.FileName, "document": doc.Name}
 
 
+def m_snapshot(params):
+    doc = _doc(params.get("document"))
+    path = params.get("path")
+    if not path:
+        raise WorkerError("snapshot path is required", "invalid_argument")
+    doc.saveCopy(path)
+    if not os.path.exists(path):
+        raise WorkerError("FreeCAD did not create the snapshot", "save_failed")
+    return {"document": doc.Name, "path": path, "bytes": os.path.getsize(path)}
+
+
+def m_transaction(params):
+    doc = _doc(params.get("document"))
+    operation = str(params.get("operation") or "").lower()
+    if operation == "begin":
+        doc.openTransaction(str(params.get("name") or "MCP transaction"))
+    elif operation == "commit":
+        doc.commitTransaction()
+    elif operation in {"rollback", "abort"}:
+        doc.abortTransaction()
+    else:
+        raise WorkerError("operation must be begin, commit, or rollback", "invalid_argument")
+    return {
+        "document": doc.Name,
+        "operation": "rollback" if operation == "abort" else operation,
+        "pending": bool(doc.HasPendingTransaction),
+    }
+
+
 def m_inspect(params):
     doc = _doc(params.get("document"))
     objects = []
@@ -1576,6 +1605,8 @@ METHODS = {
     "list_documents": m_list_documents,
     "close": m_close,
     "save": m_save,
+    "snapshot": m_snapshot,
+    "transaction": m_transaction,
     "inspect": m_inspect,
     "measure": m_measure,
     "bounding_box": m_bounding_box,

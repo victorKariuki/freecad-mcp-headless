@@ -91,6 +91,7 @@ MCP client configuration (mcporter / Claude Desktop / any stdio MCP client):
 | `create_primitive` | Create a box, cylinder, sphere, cone, or torus with millimetre dimensions |
 | `validate_document` | Check document shapes for empty, non-finite, or invalid geometry |
 | `backup_document` / `restore_document` | Create and restore guarded FCStd backups |
+| `snapshot_document` / `transaction` | Create document snapshots and native rollback transactions |
 | `boolean_operation` | Create fuse, cut, or common results from two solid objects |
 | `transform_object` | Set object translation and axis-angle rotation |
 | `check_interference` | Report collision, overlap volume, and minimum distance between solids |
