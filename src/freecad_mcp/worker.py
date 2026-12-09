@@ -839,6 +839,65 @@ def m_interference(params):
     }
 
 
+def m_create_assembly(params):
+    doc = _doc(params.get("document"))
+    name = str(params.get("name") or "Assembly")
+    assembly = doc.addObject("App::Part", name)
+    assembly.Label = name
+    doc.recompute()
+    return {"document": doc.Name, "assembly": assembly.Name, "label": assembly.Label}
+
+
+def m_add_component(params):
+    doc = _doc(params.get("document"))
+    assembly_name = params.get("assembly")
+    component_name = params.get("component")
+    if not assembly_name or not component_name:
+        raise WorkerError("assembly and component are required", "invalid_argument")
+    assembly = doc.getObject(assembly_name)
+    component = doc.getObject(component_name)
+    if assembly is None:
+        raise WorkerError(f"assembly {assembly_name!r} not found", "unknown_object")
+    if component is None:
+        raise WorkerError(f"component {component_name!r} not found", "unknown_object")
+    if assembly.TypeId != "App::Part":
+        raise WorkerError(f"object {assembly_name!r} is not an assembly App::Part", "invalid_object")
+    link_name = str(params.get("name") or f"{component.Name}_Link")
+    link = doc.addObject("App::Link", link_name)
+    link.Label = str(params.get("label") or link_name)
+    link.LinkedObject = component
+    assembly.addObject(link)
+    doc.recompute()
+    return {
+        "document": doc.Name,
+        "assembly": assembly.Name,
+        "component": component.Name,
+        "link": link.Name,
+    }
+
+
+def m_list_components(params):
+    doc = _doc(params.get("document"))
+    assembly_name = params.get("assembly")
+    assembly = doc.getObject(assembly_name) if assembly_name else None
+    if assembly is None:
+        raise WorkerError(f"assembly {assembly_name!r} not found", "unknown_object")
+    if assembly.TypeId != "App::Part":
+        raise WorkerError(f"object {assembly_name!r} is not an assembly App::Part", "invalid_object")
+    components = []
+    for child in assembly.Group:
+        components.append({
+            "link": child.Name,
+            "label": child.Label,
+            "linked_object": getattr(getattr(child, "LinkedObject", None), "Name", None),
+            "placement": {
+                "base_mm": _vec(child.Placement.Base),
+                "angle_deg": float(child.Placement.Rotation.Angle),
+            },
+        })
+    return {"document": doc.Name, "assembly": assembly.Name, "components": components}
+
+
 def m_validate(params):
     doc = _doc(params.get("document"))
     doc.recompute()
@@ -1312,6 +1371,9 @@ METHODS = {
     "extrude_sketch": m_extrude_sketch,
     "transform": m_transform,
     "interference": m_interference,
+    "create_assembly": m_create_assembly,
+    "add_component": m_add_component,
+    "list_components": m_list_components,
     "validate": m_validate,
     "execute": m_execute,
     "undo": m_undo,

@@ -93,6 +93,7 @@ MCP client configuration (mcporter / Claude Desktop / any stdio MCP client):
 | `boolean_operation` | Create fuse, cut, or common results from two solid objects |
 | `transform_object` | Set object translation and axis-angle rotation |
 | `check_interference` | Report collision, overlap volume, and minimum distance between solids |
+| `create_assembly` / `add_component` / `list_components` | Build and inspect linked component assemblies |
 | `execute_python` | Run trusted host Python inside the worker (opt-in, not sandboxed) |
 | `screenshot` | Flat-shaded PNG or dependency-free SVG without a GPU or display |
 | `worker_status` / `restart_worker` | Health and recovery |

@@ -36,7 +36,7 @@ class FreeCADService:
     def call(self, method: str, params: dict | None = None, *, timeout: float | None = None) -> dict:
         if self.read_only and method not in {
             "info", "open", "close", "list_documents", "inspect", "measure",
-            "bounding_box", "parameters", "validate",
+            "bounding_box", "parameters", "validate", "list_components",
         }:
             raise ToolError("rejected: tool is disabled in read-only mode")
         try:
@@ -244,6 +244,36 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
         )
 
     @server.tool()
+    def create_assembly(name: str = "Assembly", document: str | None = None) -> dict:
+        """Create a named assembly container."""
+        return service.call("create_assembly", {"name": name, "document": document})
+
+    @server.tool()
+    def add_component(
+        assembly: str,
+        component: str,
+        name: str | None = None,
+        label: str | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Add a linked component instance to an assembly."""
+        return service.call(
+            "add_component",
+            {
+                "assembly": assembly,
+                "component": component,
+                "name": name,
+                "label": label,
+                "document": document,
+            },
+        )
+
+    @server.tool()
+    def list_components(assembly: str, document: str | None = None) -> dict:
+        """List linked component instances and their placements."""
+        return service.call("list_components", {"assembly": assembly, "document": document})
+
+    @server.tool()
     def export_document(path: str, document: str | None = None, format: str | None = None) -> dict:
         """Export the document geometry to STEP, IGES, BREP, STL, OBJ, 3MF, DXF, SVG, AMF or FCStd.
 
@@ -355,6 +385,7 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
             "extrude_sketch",
             "backup_document", "restore_document",
             "check_interference",
+            "create_assembly", "add_component",
         ):
             server.remove_tool(tool)
 

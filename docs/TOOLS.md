@@ -2,7 +2,7 @@
 
 With `--read-only`, only `freecad_info`, `open_document`, `close_document`,
 `list_documents`, `inspect_document`, `measure`, `bounding_box`, `parameters`,
-`validate_document` and `worker_status` are exposed. Opening/closing changes only the worker session; exports and
+`validate_document`, `list_components` and `worker_status` are exposed. Opening/closing changes only the worker session; exports and
 screenshots are disabled because they write files.
 
 Every tool returns JSON. Lengths are millimetres, areas mm², volumes mm³.
@@ -92,6 +92,11 @@ Sets an object's placement. `translation` uses `x`, `y`, and `z` in millimetres.
 
 Checks two solid objects and reports `intersects`, overlap volume in mm³, and
 minimum distance in millimetres.
+
+## create_assembly / add_component / list_components
+
+Creates an `App::Part` assembly, adds linked component instances, and lists the
+assembly component tree with placements. Components remain reusable source objects.
 
 ## list_documents / close_document
 
