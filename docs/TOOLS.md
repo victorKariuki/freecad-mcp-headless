@@ -141,6 +141,7 @@ GUI page renderer.
 `manufacturing_report` returns per-part bounding dimensions, volume, solids, material,
 and a basic watertight-solid readiness flag. `prepare_simulation` validates and returns
 solver-neutral analysis metadata and loads; it does not run FEM.
+`fem_capabilities` reports whether the FreeCAD FEM modules, Gmsh, and CalculiX are available.
 
 ## list_documents / close_document
 

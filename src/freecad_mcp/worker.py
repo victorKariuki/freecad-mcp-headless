@@ -1239,6 +1239,22 @@ def m_prepare_simulation(params):
     }
 
 
+def m_fem_capabilities(params):
+    import importlib.util
+    import shutil
+
+    return {
+        "freecad_fem_module": importlib.util.find_spec("Fem") is not None,
+        "objects_fem_module": importlib.util.find_spec("ObjectsFem") is not None,
+        "calculix_tools": importlib.util.find_spec("femtools.ccxtools") is not None,
+        "calculix_binary": shutil.which("ccx"),
+        "gmsh_binary": shutil.which("gmsh"),
+        "headless_solver_execution": bool(
+            importlib.util.find_spec("femtools.ccxtools") and shutil.which("ccx")
+        ),
+    }
+
+
 def m_validate(params):
     doc = _doc(params.get("document"))
     doc.recompute()
@@ -1727,6 +1743,7 @@ METHODS = {
     "create_drawing_page": m_create_drawing_page,
     "manufacturing_report": m_manufacturing_report,
     "prepare_simulation": m_prepare_simulation,
+    "fem_capabilities": m_fem_capabilities,
     "validate": m_validate,
     "execute": m_execute,
     "undo": m_undo,

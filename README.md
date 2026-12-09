@@ -103,6 +103,7 @@ MCP client configuration (mcporter / Claude Desktop / any stdio MCP client):
 | `create_drawing_page` | Create native headless-compatible TechDraw pages and views |
 | `manufacturing_report` | Report dimensions, solids, materials, and manufacturing readiness |
 | `prepare_simulation` | Prepare solver-neutral analysis metadata and loads |
+| `fem_capabilities` | Report available headless FEM and solver components |
 | `execute_python` | Run trusted host Python inside the worker (opt-in, not sandboxed) |
 | `screenshot` | Flat-shaded PNG or dependency-free SVG without a GPU or display |
 | `worker_status` / `restart_worker` | Health and recovery |

@@ -45,6 +45,7 @@ class FreeCADService:
             "info", "open", "close", "list_documents", "inspect", "measure",
             "bounding_box", "parameters", "validate", "list_components",
             "physical_properties", "bom", "manufacturing_report", "prepare_simulation",
+            "fem_capabilities",
         }:
             raise ToolError("rejected: tool is disabled in read-only mode")
         try:
@@ -460,6 +461,11 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
             "prepare_simulation",
             {"loads": loads or [], "analysis_type": analysis_type, "objects": objects, "document": document},
         )
+
+    @server.tool()
+    def fem_capabilities() -> dict:
+        """Report installed headless FEM modules, mesher, and CalculiX availability."""
+        return service.call("fem_capabilities")
 
     @server.tool()
     def export_document(path: str, document: str | None = None, format: str | None = None) -> dict:
