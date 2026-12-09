@@ -94,6 +94,11 @@ for a Z extrusion or a three-item `direction` vector in millimetres.
 Applies a `fillet` or `chamfer` of the requested size in millimetres. Omit `edges`
 to process all edges, or pass one-based edge indices to select specific edges.
 
+## revolve_sketch / loft_sketches / linear_pattern
+
+These tools provide headless feature generation for revolutions, solid lofts through
+closed sketches, and linear compound patterns. Pattern direction is in millimetres.
+
 ## transform_object
 
 Sets an object's placement. `translation` uses `x`, `y`, and `z` in millimetres.

@@ -271,6 +271,53 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
         )
 
     @server.tool()
+    def revolve_sketch(
+        sketch: str,
+        angle: float = 360.0,
+        axis: list[float] | None = None,
+        name: str | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Revolve one closed sketch wire around an axis."""
+        return service.call(
+            "revolve_sketch",
+            {"sketch": sketch, "angle": angle, "axis": axis or [0, 0, 1], "name": name, "document": document},
+        )
+
+    @server.tool()
+    def loft_sketches(
+        sketches: list[str],
+        ruled: bool = False,
+        name: str | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Create a solid loft through at least two closed sketch wires."""
+        return service.call(
+            "loft_sketches",
+            {"sketches": sketches, "ruled": ruled, "name": name, "document": document},
+        )
+
+    @server.tool()
+    def linear_pattern(
+        object: str,
+        count: int,
+        direction: list[float] | None = None,
+        name: str | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Create a linear compound pattern of a solid object."""
+        return service.call(
+            "linear_pattern",
+            {
+                "object": object,
+                "count": count,
+                "direction": direction or [10, 0, 0],
+                "name": name,
+                "document": document,
+            },
+        )
+
+    @server.tool()
     def transform_object(
         object: str,
         translation: dict | None = None,
@@ -536,6 +583,7 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
             "create_sketch",
             "extrude_sketch",
             "edge_feature",
+            "revolve_sketch", "loft_sketches", "linear_pattern",
             "backup_document", "restore_document",
             "snapshot_document", "transaction",
             "check_interference",

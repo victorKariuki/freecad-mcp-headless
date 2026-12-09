@@ -846,6 +846,101 @@ def m_edge_feature(params):
     }
 
 
+def _sketch_face(doc, sketch_name):
+    sketch = doc.getObject(sketch_name)
+    if sketch is None:
+        raise WorkerError(f"sketch {sketch_name!r} not found", "unknown_object")
+    wires = list(getattr(sketch.Shape, "Wires", []) or [])
+    if len(wires) != 1 or not wires[0].isClosed():
+        raise WorkerError("operation requires one closed sketch wire", "invalid_shape")
+    try:
+        import Part
+
+        return sketch, Part.Face(wires[0])
+    except Exception as exc:
+        raise WorkerError(f"sketch cannot form a face: {exc}", "invalid_shape") from exc
+
+
+def m_revolve_sketch(params):
+    doc = _doc(params.get("document"))
+    sketch, face = _sketch_face(doc, params.get("sketch"))
+    try:
+        angle = float(params.get("angle", 360.0))
+        axis = FreeCAD.Vector(*(float(v) for v in params.get("axis", [0, 0, 1])))
+    except (TypeError, ValueError) as exc:
+        raise WorkerError("angle and axis must be numeric", "invalid_argument") from exc
+    if not math.isfinite(angle) or angle == 0 or axis.Length == 0:
+        raise WorkerError("angle must be non-zero and axis must be non-zero", "invalid_argument")
+    result_shape = face.revolve(FreeCAD.Vector(0, 0, 0), axis, angle)
+    name = str(params.get("name") or f"{sketch.Name}_Revolution")
+    result = doc.addObject("Part::Feature", name)
+    result.Label = name
+    result.Shape = result_shape
+    doc.recompute()
+    return {"document": doc.Name, "object": result.Name, "source_sketch": sketch.Name, "angle_deg": angle}
+
+
+def m_loft_sketches(params):
+    import Part
+
+    doc = _doc(params.get("document"))
+    sketches = params.get("sketches") or []
+    if not isinstance(sketches, list) or len(sketches) < 2:
+        raise WorkerError("at least two sketches are required", "invalid_argument")
+    wires = []
+    for name in sketches:
+        sketch = doc.getObject(name)
+        if sketch is None:
+            raise WorkerError(f"sketch {name!r} not found", "unknown_object")
+        sketch_wires = list(getattr(sketch.Shape, "Wires", []) or [])
+        if len(sketch_wires) != 1 or not sketch_wires[0].isClosed():
+            raise WorkerError(f"sketch {name!r} must contain one closed wire", "invalid_shape")
+        wires.append(sketch_wires[0])
+    ruled = bool(params.get("ruled", False))
+    try:
+        shape = Part.makeLoft(wires, True, ruled)
+    except Exception as exc:
+        raise WorkerError(f"loft failed: {exc}", "feature_failed") from exc
+    name = str(params.get("name") or "Loft")
+    result = doc.addObject("Part::Feature", name)
+    result.Label = name
+    result.Shape = shape
+    doc.recompute()
+    return {
+        "document": doc.Name,
+        "object": result.Name,
+        "sketches": sketches,
+        "volume_mm3": round(float(shape.Volume), 4),
+    }
+
+
+def m_linear_pattern(params):
+    import Part
+
+    doc = _doc(params.get("document"))
+    source_name = params.get("object")
+    source, shape = _object_with_shape(doc, source_name)
+    try:
+        count = int(params.get("count"))
+        vector = FreeCAD.Vector(*(float(v) for v in params.get("direction", [10, 0, 0])))
+    except (TypeError, ValueError) as exc:
+        raise WorkerError("count and direction must be numeric", "invalid_argument") from exc
+    if count < 2 or count > 1000 or vector.Length == 0:
+        raise WorkerError("count must be 2..1000 and direction must be non-zero", "invalid_argument")
+    copies = []
+    for index in range(count):
+        copy = shape.copy()
+        copy.translate(vector * index)
+        copies.append(copy)
+    result_shape = Part.makeCompound(copies)
+    name = str(params.get("name") or f"{source.Name}_Pattern")
+    result = doc.addObject("Part::Feature", name)
+    result.Label = name
+    result.Shape = result_shape
+    doc.recompute()
+    return {"document": doc.Name, "object": result.Name, "source": source.Name, "count": count}
+
+
 def m_transform(params):
     doc = _doc(params.get("document"))
     object_name = params.get("object")
@@ -1618,6 +1713,9 @@ METHODS = {
     "boolean": m_boolean,
     "extrude_sketch": m_extrude_sketch,
     "edge_feature": m_edge_feature,
+    "revolve_sketch": m_revolve_sketch,
+    "loft_sketches": m_loft_sketches,
+    "linear_pattern": m_linear_pattern,
     "transform": m_transform,
     "interference": m_interference,
     "create_assembly": m_create_assembly,

@@ -79,6 +79,7 @@ MCP client configuration (mcporter / Claude Desktop / any stdio MCP client):
 | `create_sketch` | Create planar lines, circles, arcs, and common constraints |
 | `extrude_sketch` | Create a solid from one closed planar sketch wire |
 | `edge_feature` | Apply fillets or chamfers to solid edges |
+| `revolve_sketch` / `loft_sketches` / `linear_pattern` | Generate additional parametric-style features |
 | `open_document` | Open `.FCStd`, `.step`, `.stp`, `.iges`, `.igs`, `.brep`, `.stl`, `.obj` |
 | `list_documents` / `close_document` | Session bookkeeping |
 | `inspect_document` | Objects, types, visibility, key properties, feature timeline |
