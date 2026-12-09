@@ -67,6 +67,12 @@ All dimensions are positive millimetres.
 Recomputes the document and checks each non-container shape for finite geometry and
 FreeCAD shape errors. It returns `valid`, `checked_objects`, and an `issues` list.
 
+## backup_document / restore_document
+
+Back up or restore `.FCStd` files within the allowed workspace. If no destination is
+provided, the backup uses `<file>.bak`. Restoring a file does not automatically replace
+an already-open in-memory document; close and reopen it after restoration.
+
 ## boolean_operation
 
 Creates a new `Part::Feature` from two solid objects. `operation` is `fuse`, `cut`,

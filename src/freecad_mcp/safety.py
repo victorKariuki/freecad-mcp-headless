@@ -151,6 +151,17 @@ class PathGuard:
     def png_path(self, value: str) -> Path:
         return self.write_path(value, extensions={".png"})
 
+    def backup_path(self, value: str) -> Path:
+        """Validate a generated backup path without allowing arbitrary output types."""
+        path = self._resolve(value, must_exist=False)
+        if path.exists() and not path.is_file():
+            raise SafetyError(f"backup target is not a regular file: {path}", path=value)
+        if path.exists():
+            self._check_size(path)
+        if not path.parent.is_dir():
+            raise SafetyError(f"target directory does not exist: {path.parent}", path=value)
+        return path
+
 
 def format_for(path: Path, requested: str | None) -> tuple[str, Path]:
     """Map a requested format name to an export extension.

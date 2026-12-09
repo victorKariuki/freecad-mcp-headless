@@ -69,6 +69,13 @@ def test_png_guard(allowed_dir):
         guard.png_path(str(allowed_dir / "shot.jpg"))
 
 
+def test_backup_path_is_workspace_restricted(allowed_dir, tmp_path):
+    guard = PathGuard([str(allowed_dir)])
+    assert guard.backup_path(str(allowed_dir / "part.FCStd.bak")).parent == allowed_dir
+    with pytest.raises(SafetyError):
+        guard.backup_path(str(tmp_path / "outside.FCStd.bak"))
+
+
 def test_format_inference(allowed_dir):
     fmt, path = format_for(allowed_dir / "part.step", None)
     assert fmt == "step"

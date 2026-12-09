@@ -89,6 +89,7 @@ MCP client configuration (mcporter / Claude Desktop / any stdio MCP client):
 | `recompute` | Re-evaluate the document timeline |
 | `create_primitive` | Create a box, cylinder, sphere, cone, or torus with millimetre dimensions |
 | `validate_document` | Check document shapes for empty, non-finite, or invalid geometry |
+| `backup_document` / `restore_document` | Create and restore guarded FCStd backups |
 | `boolean_operation` | Create fuse, cut, or common results from two solid objects |
 | `transform_object` | Set object translation and axis-angle rotation |
 | `execute_python` | Run trusted host Python inside the worker (opt-in, not sandboxed) |

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+
 from mcp.server.fastmcp import FastMCP
 
 from .bridge import FreeCADError, FreeCADWorker
@@ -151,6 +153,25 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
     def validate_document(document: str | None = None) -> dict:
         """Validate document geometry and report invalid or empty shapes."""
         return service.call("validate", {"document": document})
+
+    @server.tool()
+    def backup_document(path: str, destination: str | None = None) -> dict:
+        """Create a guarded backup of an existing FCStd document."""
+        source = service.guard.read_path(path, extensions={".fcstd", ".fcstd1"})
+        target_value = destination or f"{source}.bak"
+        target = service.guard.backup_path(target_value)
+        shutil.copy2(source, target)
+        return {"source": str(source), "backup": str(target), "bytes": target.stat().st_size}
+
+    @server.tool()
+    def restore_document(path: str, backup: str | None = None) -> dict:
+        """Restore an FCStd document from a guarded backup; reopen it explicitly afterward."""
+        target = service.guard.write_path(path, extensions={".fcstd", ".fcstd1"})
+        source = service.guard.backup_path(backup or f"{target}.bak")
+        if not source.exists():
+            raise ToolError(f"backup does not exist: {source}")
+        shutil.copy2(source, target)
+        return {"restored": str(target), "backup": str(source), "bytes": target.stat().st_size}
 
     @server.tool()
     def boolean_operation(
@@ -320,6 +341,7 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
             "boolean_operation", "transform_object",
             "create_sketch",
             "extrude_sketch",
+            "backup_document", "restore_document",
         ):
             server.remove_tool(tool)
 
