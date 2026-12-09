@@ -232,6 +232,18 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
         )
 
     @server.tool()
+    def check_interference(
+        first: str,
+        second: str,
+        document: str | None = None,
+    ) -> dict:
+        """Check two solid objects for collision and report overlap and clearance."""
+        return service.call(
+            "interference",
+            {"first": first, "second": second, "document": document},
+        )
+
+    @server.tool()
     def export_document(path: str, document: str | None = None, format: str | None = None) -> dict:
         """Export the document geometry to STEP, IGES, BREP, STL, OBJ, 3MF, DXF, SVG, AMF or FCStd.
 
@@ -342,6 +354,7 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
             "create_sketch",
             "extrude_sketch",
             "backup_document", "restore_document",
+            "check_interference",
         ):
             server.remove_tool(tool)
 

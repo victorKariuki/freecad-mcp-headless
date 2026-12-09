@@ -815,6 +815,30 @@ def m_transform(params):
     }
 
 
+def m_interference(params):
+    doc = _doc(params.get("document"))
+    first_name = params.get("first")
+    second_name = params.get("second")
+    if not first_name or not second_name:
+        raise WorkerError("first and second object names are required", "invalid_argument")
+    first, first_shape = _object_with_shape(doc, first_name)
+    second, second_shape = _object_with_shape(doc, second_name)
+    common = first_shape.common(second_shape)
+    overlap = float(common.Volume) if not common.isNull() else 0.0
+    try:
+        distance = float(first_shape.distToShape(second_shape)[0])
+    except Exception:
+        distance = None
+    return {
+        "document": doc.Name,
+        "first": first.Name,
+        "second": second.Name,
+        "intersects": overlap > 1e-9,
+        "overlap_volume_mm3": round(overlap, 6),
+        "minimum_distance_mm": round(distance, 6) if distance is not None else None,
+    }
+
+
 def m_validate(params):
     doc = _doc(params.get("document"))
     doc.recompute()
@@ -1287,6 +1311,7 @@ METHODS = {
     "boolean": m_boolean,
     "extrude_sketch": m_extrude_sketch,
     "transform": m_transform,
+    "interference": m_interference,
     "validate": m_validate,
     "execute": m_execute,
     "undo": m_undo,

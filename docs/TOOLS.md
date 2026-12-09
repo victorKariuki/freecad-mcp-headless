@@ -88,6 +88,11 @@ for a Z extrusion or a three-item `direction` vector in millimetres.
 Sets an object's placement. `translation` uses `x`, `y`, and `z` in millimetres.
 `rotation` uses `axis_x`, `axis_y`, `axis_z`, and `angle` in degrees.
 
+## check_interference
+
+Checks two solid objects and reports `intersects`, overlap volume in mm³, and
+minimum distance in millimetres.
+
 ## list_documents / close_document
 
 Bookkeeping only. `close_document` without an argument closes the active document.
