@@ -31,8 +31,9 @@ open/close session bookkeeping remain available. It is not an OS-level filesyste
 ## What is *not* enforced
 
 - `execute_python` runs arbitrary Python with the rights of the user running the server. That is the
-  point of the tool — it is the escape hatch for operations the typed tools do not cover. Disable it
-  with `--no-execute` if the client is not fully trusted.
+  point of the tool — it is the escape hatch for operations the typed tools do not cover. It is
+  disabled by default; enable it only for a fully trusted client with `--allow-execute`. The
+  `--no-execute` flag remains an explicit disabling alias.
 - FreeCAD itself may load Python add-ons from the user profile and execute them. Run the server as a
   dedicated user if that matters to you.
 - Path validation and FreeCAD's later file open are separate operations (TOCTOU). A local
@@ -45,8 +46,8 @@ open/close session bookkeeping remain available. It is not an OS-level filesyste
 ```bash
 # Viewer (no CAD/output writes):
 freecad-mcp-headless --allow-path /srv/cad/in --read-only
-# Trusted typed-tool editor (writes allowed, arbitrary Python disabled):
-freecad-mcp-headless --allow-path /srv/cad/in --allow-path /srv/cad/out --no-execute
+# Trusted typed-tool editor (writes allowed, arbitrary Python disabled by default):
+freecad-mcp-headless --allow-path /srv/cad/in --allow-path /srv/cad/out
 ```
 
 - one unprivileged user per server instance

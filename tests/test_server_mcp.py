@@ -36,8 +36,11 @@ def _run(server_args):
 
 
 def test_stdio_handshake_and_guard(fake_freecad, allowed_dir):
-    names = _run(["--allow-path", str(allowed_dir), "--freecadcmd", fake_freecad])
+    names = _run(
+        ["--allow-path", str(allowed_dir), "--freecadcmd", fake_freecad, "--allow-execute"]
+    )
     assert {"open_document", "inspect_document", "export_document", "execute_python"} <= names
+    assert {"create_document", "create_primitive", "validate_document"} <= names
 
 
 def test_no_execute_removes_tool(fake_freecad, allowed_dir):
@@ -66,6 +69,7 @@ def test_read_only_stdio_workflow(fake_freecad, allowed_dir, sample_step):
                 assert names == {
                     "freecad_info", "open_document", "close_document", "list_documents",
                     "inspect_document", "measure", "bounding_box", "parameters", "worker_status",
+                    "validate_document",
                 }
                 for tool, args in [
                     ("open_document", {"path": str(sample_step)}),

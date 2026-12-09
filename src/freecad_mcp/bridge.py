@@ -78,6 +78,7 @@ def find_freecadcmd(explicit: str | None = None) -> str:
 @dataclass
 class WorkerConfig:
     freecadcmd: str | None = None
+    flatpak_app: str | None = None
     timeout: float = DEFAULT_TIMEOUT
     startup_timeout: float = STARTUP_TIMEOUT
     env: dict[str, str] = field(default_factory=dict)
@@ -111,7 +112,7 @@ class FreeCADWorker:
 
     def _start_locked(self) -> None:
         self._teardown_locked()
-        binary = find_freecadcmd(self.config.freecadcmd)
+        command = self._command()
 
         listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -135,7 +136,7 @@ class FreeCADWorker:
         stderr = open(self._stderr_path, "wb")
         try:
             self._proc = subprocess.Popen(
-                [binary, str(WORKER_SCRIPT)],
+                [*command, str(WORKER_SCRIPT)],
                 stdin=subprocess.DEVNULL,
                 stdout=stderr,
                 stderr=stderr,
@@ -145,7 +146,7 @@ class FreeCADWorker:
             )
         except OSError as exc:
             listener.close()
-            raise WorkerUnavailable(f"could not start {binary}: {exc}") from exc
+            raise WorkerUnavailable(f"could not start {' '.join(command)}: {exc}") from exc
         finally:
             stderr.close()
 
@@ -200,7 +201,7 @@ class FreeCADWorker:
         if hello.get("token") != token:
             self._teardown_locked()
             raise WorkerUnavailable("worker handshake carried the wrong token")
-        if hello.get("pid") != self._proc.pid:
+        if not self.config.flatpak_app and hello.get("pid") != self._proc.pid:
             # The socket is private to this process tree, but a mismatch still
             # signals something we do not understand.
             self._teardown_locked()
@@ -210,6 +211,19 @@ class FreeCADWorker:
         self._socket = conn
         self._stream = stream
         self.hello = hello
+
+    def _command(self) -> list[str]:
+        """Build the worker command without invoking a shell.
+
+        Flatpak is supported explicitly because the sandbox does not expose the
+        bundled ``freecadcmd`` executable on the host PATH.
+        """
+        if self.config.flatpak_app:
+            flatpak = shutil.which("flatpak")
+            if not flatpak:
+                raise WorkerUnavailable("flatpak was requested but the flatpak executable was not found")
+            return [flatpak, "run", "--command=freecadcmd", self.config.flatpak_app]
+        return [find_freecadcmd(self.config.freecadcmd)]
 
     def call(self, method: str, params: dict | None = None, *, timeout: float | None = None) -> dict:
         effective = timeout or self.config.timeout

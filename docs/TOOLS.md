@@ -1,8 +1,8 @@
 # Tool reference
 
 With `--read-only`, only `freecad_info`, `open_document`, `close_document`,
-`list_documents`, `inspect_document`, `measure`, `bounding_box`, `parameters` and
-`worker_status` are exposed. Opening/closing changes only the worker session; exports and
+`list_documents`, `inspect_document`, `measure`, `bounding_box`, `parameters`,
+`validate_document` and `worker_status` are exposed. Opening/closing changes only the worker session; exports and
 screenshots are disabled because they write files.
 
 Every tool returns JSON. Lengths are millimetres, areas mm², volumes mm³.
@@ -30,6 +30,29 @@ worker log — usually a wrong `freecadcmd` path or a missing system library.
 
 Reads `.FCStd`, STEP, IGES, BREP, STL, OBJ, 3MF, DXF, SVG, AMF. Returns the document summary plus the
 FreeCAD type ids found (`Part::Box`, `PartDesign::Pad`, …).
+
+## create_document
+
+Creates an empty document. The optional `name` is used as its label.
+
+## create_primitive
+
+Creates a typed `Part::Feature` from one of these primitive kinds:
+
+| Kind | Required parameters |
+| --- | --- |
+| `box` | `length`, `width`, `height` |
+| `cylinder` | `radius`, `height` |
+| `sphere` | `radius` |
+| `cone` | `radius1`, `radius2`, `height` |
+| `torus` | `radius1`, `radius2` |
+
+All dimensions are positive millimetres.
+
+## validate_document
+
+Recomputes the document and checks each non-container shape for finite geometry and
+FreeCAD shape errors. It returns `valid`, `checked_objects`, and an `issues` list.
 
 ## list_documents / close_document
 
@@ -109,7 +132,8 @@ Re-evaluates the document timeline. Useful after `execute_python` touched proper
 
 `doc`, `FreeCAD`/`App` and `result` are in scope. Standard output is captured (last 8 kB).
 Errors do not kill the worker; they come back as `freecad_error` with a traceback.
-Disable with `--no-execute` or `--read-only`. This is trusted host-code execution, not sandboxed.
+Disabled by default. Enable with `--allow-execute`; `--no-execute` or `--read-only`
+disables it. This is trusted host-code execution, not sandboxed.
 
 ## screenshot
 

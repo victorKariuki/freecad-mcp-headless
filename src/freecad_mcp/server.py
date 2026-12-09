@@ -34,7 +34,7 @@ class FreeCADService:
     def call(self, method: str, params: dict | None = None, *, timeout: float | None = None) -> dict:
         if self.read_only and method not in {
             "info", "open", "close", "list_documents", "inspect", "measure",
-            "bounding_box", "parameters",
+            "bounding_box", "parameters", "validate",
         }:
             raise ToolError("rejected: tool is disabled in read-only mode")
         try:
@@ -58,6 +58,11 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
         Starts the worker on the first call. Use this to verify a working install.
         """
         return service.call("info")
+
+    @server.tool()
+    def create_document(name: str | None = None) -> dict:
+        """Create a new empty FreeCAD document."""
+        return service.call("create_document", {"name": name})
 
     @server.tool()
     def open_document(path: str, name: str | None = None) -> dict:
@@ -106,6 +111,28 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
     def bounding_box(document: str | None = None) -> dict:
         """Return the bounding box size, minimum, maximum and centre in millimetres."""
         return service.call("bounding_box", {"document": document})
+
+    @server.tool()
+    def create_primitive(
+        kind: str,
+        name: str | None = None,
+        document: str | None = None,
+        parameters: dict | None = None,
+    ) -> dict:
+        """Create a typed Part primitive.
+
+        Supported kinds are box, cylinder, sphere, cone and torus. Dimensions are
+        in millimetres and are passed as numeric values in ``parameters``.
+        """
+        return service.call(
+            "create_primitive",
+            {"kind": kind, "name": name, "document": document, "parameters": parameters or {}},
+        )
+
+    @server.tool()
+    def validate_document(document: str | None = None) -> dict:
+        """Validate document geometry and report invalid or empty shapes."""
+        return service.call("validate", {"document": document})
 
     @server.tool()
     def export_document(path: str, document: str | None = None, format: str | None = None) -> dict:
@@ -213,7 +240,7 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
     if service.read_only:
         for tool in (
             "export_document", "save_document", "set_parameter", "recompute",
-            "screenshot", "restart_worker",
+            "screenshot", "restart_worker", "create_document", "create_primitive",
         ):
             server.remove_tool(tool)
 

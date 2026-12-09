@@ -216,6 +216,14 @@ def m_ping(params):
     return {"pong": True, "documents": list(_documents())}
 
 
+def m_create_document(params):
+    requested = params.get("name")
+    if requested is not None and not isinstance(requested, str):
+        raise WorkerError("document name must be a string", "invalid_argument")
+    doc = FreeCAD.newDocument(requested or "Untitled")
+    return _doc_summary(doc)
+
+
 def m_info(params):
     version = FreeCAD.Version()
     return {
@@ -501,6 +509,91 @@ def m_recompute(params):
     doc = _doc(params.get("document"))
     doc.recompute()
     return {"document": doc.Name, "recomputed": True, "touched": bool(doc.isTouched())}
+
+
+def m_create_primitive(params):
+    import Part
+
+    requested_document = params.get("document")
+    if requested_document:
+        doc = _doc(requested_document)
+    elif FreeCAD.ActiveDocument is not None:
+        doc = FreeCAD.ActiveDocument
+    else:
+        doc = FreeCAD.newDocument("Untitled")
+    kind = str(params.get("kind") or "").strip().lower()
+    name = params.get("name") or kind.title()
+    values = params.get("parameters") or {}
+    if not isinstance(values, dict):
+        raise WorkerError("parameters must be an object", "invalid_argument")
+
+    def number(key, default=None, minimum=0.0):
+        value = values.get(key, default)
+        if value is None:
+            raise WorkerError(f"missing parameter {key!r}", "invalid_argument")
+        try:
+            value = float(value)
+        except (TypeError, ValueError) as exc:
+            raise WorkerError(f"parameter {key!r} must be numeric", "invalid_argument") from exc
+        if not math.isfinite(value) or value <= minimum:
+            raise WorkerError(f"parameter {key!r} must be greater than {minimum}", "invalid_argument")
+        return value
+
+    if kind == "box":
+        shape = Part.makeBox(number("length"), number("width"), number("height"))
+    elif kind == "cylinder":
+        shape = Part.makeCylinder(number("radius"), number("height"))
+    elif kind == "sphere":
+        shape = Part.makeSphere(number("radius"))
+    elif kind == "cone":
+        shape = Part.makeCone(number("radius1"), number("radius2"), number("height"))
+    elif kind == "torus":
+        shape = Part.makeTorus(number("radius1"), number("radius2"))
+    else:
+        raise WorkerError(
+            f"unsupported primitive {kind!r}; expected box, cylinder, sphere, cone or torus",
+            "unsupported_primitive",
+        )
+    obj = doc.addObject("Part::Feature", name)
+    obj.Label = str(name)
+    obj.Shape = shape
+    doc.recompute()
+    return {"document": doc.Name, "object": obj.Name, "label": obj.Label, "kind": kind}
+
+
+def m_validate(params):
+    doc = _doc(params.get("document"))
+    doc.recompute()
+    issues = []
+    checked = 0
+    for obj in doc.Objects:
+        shape = getattr(obj, "Shape", None)
+        if shape is None or obj.TypeId in CONTAINER_TYPES:
+            continue
+        if shape.isNull():
+            continue
+        checked += 1
+        entry = {"object": obj.Name, "label": obj.Label, "type": obj.TypeId, "valid": True}
+        try:
+            if not _is_meaningful(shape):
+                entry["valid"] = False
+                entry["issues"] = ["shape has no finite solid or face geometry"]
+            else:
+                errors = shape.check()
+                if errors:
+                    entry["valid"] = False
+                    entry["issues"] = [str(error) for error in errors]
+        except Exception as exc:
+            entry["valid"] = False
+            entry["issues"] = [f"validation failed: {exc}"]
+        if not entry["valid"]:
+            issues.append(entry)
+    return {
+        "document": doc.Name,
+        "valid": not issues,
+        "checked_objects": checked,
+        "issues": issues,
+    }
 
 
 def m_execute(params):
@@ -923,6 +1016,7 @@ def m_screenshot(params):
 METHODS = {
     "ping": m_ping,
     "info": m_info,
+    "create_document": m_create_document,
     "open": m_open,
     "list_documents": m_list_documents,
     "close": m_close,
@@ -934,6 +1028,8 @@ METHODS = {
     "parameters": m_parameters,
     "set_parameter": m_set_parameter,
     "recompute": m_recompute,
+    "create_primitive": m_create_primitive,
+    "validate": m_validate,
     "execute": m_execute,
     "undo": m_undo,
     "redo": m_redo,

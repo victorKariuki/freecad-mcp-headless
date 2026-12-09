@@ -48,6 +48,15 @@ pip install -e .
 freecad-mcp-headless --allow-path ~/cad --allow-path /tmp
 ```
 
+For a Flatpak installation, use the explicit app adapter:
+
+```bash
+freecad-mcp-headless --flatpak-app org.freecad.FreeCAD --allow-path ~/cad
+```
+
+Arbitrary Python execution is disabled by default. Enable it only for a trusted
+local client with `--allow-execute`; it is not a sandbox.
+
 MCP client configuration (mcporter / Claude Desktop / any stdio MCP client):
 
 ```json
@@ -66,6 +75,7 @@ MCP client configuration (mcporter / Claude Desktop / any stdio MCP client):
 | Tool | What it does |
 | --- | --- |
 | `freecad_info` | Version, Python version, worker PID, loaded documents |
+| `create_document` | Create an empty document |
 | `open_document` | Open `.FCStd`, `.step`, `.stp`, `.iges`, `.igs`, `.brep`, `.stl`, `.obj` |
 | `list_documents` / `close_document` | Session bookkeeping |
 | `inspect_document` | Objects, types, visibility, key properties, feature timeline |
@@ -75,7 +85,9 @@ MCP client configuration (mcporter / Claude Desktop / any stdio MCP client):
 | `save_document` | Save as `.FCStd`, optionally with a copy |
 | `parameters` / `set_parameter` | Read and drive FreeCAD expressions, then rebuild |
 | `recompute` | Re-evaluate the document timeline |
-| `execute_python` | Run trusted host Python inside the worker (optional, not sandboxed) |
+| `create_primitive` | Create a box, cylinder, sphere, cone, or torus with millimetre dimensions |
+| `validate_document` | Check document shapes for empty, non-finite, or invalid geometry |
+| `execute_python` | Run trusted host Python inside the worker (opt-in, not sandboxed) |
 | `screenshot` | Flat-shaded PNG or dependency-free SVG without a GPU or display |
 | `worker_status` / `restart_worker` | Health and recovery |
 
@@ -91,7 +103,8 @@ Full parameter documentation: `docs/TOOLS.md`.
 - **Per-call timeout** (`--timeout`, default 120 s); a hung call restarts the worker.
 - **`--read-only`** exposes inspection/measurement and open/close session bookkeeping only; removes
   save, export, screenshot (both write files), parameter changes, recompute, restart and arbitrary Python.
-- **`--no-execute`** removes the `execute_python` tool entirely.
+- **Python execution is disabled by default**; `--allow-execute` enables the trusted,
+  unsandboxed `execute_python` tool. `--no-execute` remains a disabling alias.
 - The worker never listens on a public interface: the TCP socket binds `127.0.0.1` on an ephemeral
   port and requires a random token in the handshake.
 

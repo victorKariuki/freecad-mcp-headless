@@ -16,6 +16,14 @@ def test_find_freecadcmd_rejects_bogus_path():
         find_freecadcmd("/nonexistent/freecadcmd")
 
 
+def test_flatpak_command_is_built_without_shell(monkeypatch):
+    monkeypatch.setattr("freecad_mcp.bridge.shutil.which", lambda name: "/usr/bin/flatpak")
+    worker = FreeCADWorker(WorkerConfig(flatpak_app="org.freecad.FreeCAD"))
+    assert worker._command() == [
+        "/usr/bin/flatpak", "run", "--command=freecadcmd", "org.freecad.FreeCAD"
+    ]
+
+
 def test_start_and_call(fake_freecad):
     worker = FreeCADWorker(WorkerConfig(freecadcmd=fake_freecad, timeout=10))
     try:

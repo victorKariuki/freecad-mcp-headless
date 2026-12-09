@@ -31,6 +31,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="path to freecadcmd (default: FREECADCMD, PATH, common install locations)",
     )
     parser.add_argument(
+        "--flatpak-app",
+        default=None,
+        metavar="APP_ID",
+        help="run FreeCAD through Flatpak, for example org.freecad.FreeCAD",
+    )
+    parser.add_argument(
         "--timeout",
         type=float,
         default=float(os.environ.get("FREECAD_MCP_TIMEOUT", "120")),
@@ -50,7 +56,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--no-execute",
         action="store_true",
-        help="do not expose the execute_python tool",
+        help="deprecated alias for disabling execute_python",
+    )
+    parser.add_argument(
+        "--allow-execute",
+        action="store_true",
+        help="enable trusted arbitrary Python execution inside FreeCAD (unsafe)",
     )
     parser.add_argument(
         "--log-level",
@@ -70,9 +81,18 @@ def main(argv: list[str] | None = None) -> int:
     # stdout belongs to the MCP transport; anything else must go to stderr.
     roots = args.allow_path or [os.getcwd()]
     guard = PathGuard(roots, max_bytes=args.max_file_size)
-    worker = FreeCADWorker(WorkerConfig(freecadcmd=args.freecadcmd, timeout=args.timeout))
+    worker = FreeCADWorker(
+        WorkerConfig(
+            freecadcmd=args.freecadcmd,
+            flatpak_app=args.flatpak_app,
+            timeout=args.timeout,
+        )
+    )
     service = FreeCADService(
-        guard, worker, allow_execute=not args.no_execute, read_only=args.read_only
+        guard,
+        worker,
+        allow_execute=args.allow_execute and not args.no_execute,
+        read_only=args.read_only,
     )
     server = build_server(service)
     try:
