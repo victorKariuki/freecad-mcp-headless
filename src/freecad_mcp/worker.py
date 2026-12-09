@@ -15,8 +15,12 @@ import io
 import json
 import math
 import os
+import re
+import shutil
 import socket
+import subprocess
 import sys
+import tempfile
 import traceback
 
 import FreeCAD  # type: ignore  # provided by freecadcmd
@@ -1255,6 +1259,179 @@ def m_fem_capabilities(params):
     }
 
 
+def m_run_simulation(params):
+    """Run a guarded, solver-neutral static analysis using Gmsh and CalculiX."""
+    doc = _doc(params.get("document"))
+    _, shape = _object_with_shape(doc, params.get("object"))
+    output = params.get("output")
+    if not output:
+        raise WorkerError("output JSON path is required", "invalid_argument")
+    try:
+        mesh_size = float(params.get("mesh_size", 5.0))
+        force = float(params.get("force", 1000.0))
+        youngs = float(params.get("youngs_modulus", 210000.0))
+        poisson = float(params.get("poisson_ratio", 0.3))
+        density = float(params.get("density_g_mm3", 7.8e-9))
+    except (TypeError, ValueError) as exc:
+        raise WorkerError("simulation numeric parameters must be valid", "invalid_argument") from exc
+    if not all(math.isfinite(v) for v in (mesh_size, force, youngs, poisson, density)):
+        raise WorkerError("simulation numeric parameters must be finite", "invalid_argument")
+    if mesh_size <= 0 or youngs <= 0 or density <= 0 or not 0 <= poisson < 0.5:
+        raise WorkerError("invalid mesh, material, or Poisson parameters", "invalid_argument")
+    axis = str(params.get("axis") or "x").lower()
+    axis_index = {"x": 0, "y": 1, "z": 2}.get(axis)
+    if axis_index is None:
+        raise WorkerError("axis must be x, y, or z", "invalid_argument")
+    gmsh = shutil.which("gmsh")
+    ccx = shutil.which("ccx")
+    if not gmsh or not ccx:
+        raise WorkerError("Gmsh and CalculiX are required for headless simulation", "solver_unavailable")
+
+    parent = os.path.dirname(os.path.abspath(output)) or os.getcwd()
+    os.makedirs(parent, exist_ok=True)
+    workdir = tempfile.mkdtemp(prefix="freecad-fem-", dir=parent)
+    brep = os.path.join(workdir, "geometry.brep")
+    geo = os.path.join(workdir, "geometry.geo")
+    raw_inp = os.path.join(workdir, "mesh_raw.inp")
+    job_inp = os.path.join(workdir, "analysis.inp")
+    shape.exportBrep(brep)
+    with open(geo, "w", encoding="utf-8") as handle:
+        handle.write(
+            f'Merge "{brep}";\n'
+            f"Mesh.CharacteristicLengthMax = {mesh_size:g};\n"
+            "Mesh.SaveAll = 0;\n"
+        )
+    mesh_run = subprocess.run(
+        [gmsh, geo, "-3", "-format", "inp", "-o", raw_inp],
+        cwd=workdir,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    if mesh_run.returncode != 0 or not os.path.exists(raw_inp):
+        raise WorkerError(
+            f"Gmsh failed with exit code {mesh_run.returncode}: {mesh_run.stderr[-2000:]}",
+            "mesh_failed",
+        )
+    lines = open(raw_inp, encoding="utf-8").read().splitlines()
+    nodes = []
+    elements = []
+    mode = None
+    for line in lines:
+        stripped = line.strip()
+        if stripped.upper() == "*NODE":
+            mode = "nodes"
+            continue
+        if stripped.upper().startswith("*ELEMENT, TYPE=C3D4"):
+            mode = "elements"
+            continue
+        if stripped.startswith("*"):
+            mode = None
+            continue
+        if mode == "nodes" and stripped:
+            nodes.append(stripped)
+        elif mode == "elements" and stripped:
+            elements.append(stripped)
+    if not nodes or not elements:
+        raise WorkerError("Gmsh produced no usable tetrahedral volume mesh", "mesh_failed")
+    coordinates = {}
+    for line in nodes:
+        fields = [field.strip() for field in line.split(",")]
+        coordinates[int(fields[0])] = tuple(float(value) for value in fields[1:4])
+    values = [point[axis_index] for point in coordinates.values()]
+    lower, upper = min(values), max(values)
+    fixed = [node for node, point in coordinates.items() if abs(point[axis_index] - lower) < 1e-7]
+    loaded = [node for node, point in coordinates.items() if abs(point[axis_index] - upper) < 1e-7]
+    if not fixed or not loaded:
+        raise WorkerError("could not derive fixed and loaded node sets", "mesh_failed")
+
+    def write_set(handle, name, values_to_write):
+        handle.write(f"*NSET,NSET={name}\n")
+        for start in range(0, len(values_to_write), 16):
+            handle.write(",".join(str(value) for value in values_to_write[start : start + 16]) + "\n")
+
+    with open(job_inp, "w", encoding="utf-8") as handle:
+        handle.write(
+            "*HEADING\nheadless FreeCAD MCP static analysis\n*NODE\n"
+            + "\n".join(nodes)
+            + "\n*ELEMENT,TYPE=C3D4,ELSET=Volume1\n"
+            + "\n".join(elements)
+            + "\n"
+        )
+        write_set(handle, "FIXED", fixed)
+        write_set(handle, "LOAD", loaded)
+        handle.write(
+            "*MATERIAL,NAME=MAT\n*ELASTIC\n"
+            f"{youngs:g},{poisson:g}\n*DENSITY\n{density:g}\n"
+            "*SOLID SECTION,ELSET=Volume1,MATERIAL=MAT\n\n"
+            "*STEP\n*STATIC\n*BOUNDARY\nFIXED,1,3\n*CLOAD\n"
+            f"LOAD,{axis_index + 1},{force:g}\n*NODE FILE\nU\n*EL FILE\nS\n*END STEP\n"
+        )
+    run = subprocess.run(
+        [ccx, "analysis"], cwd=workdir, capture_output=True, text=True, timeout=180, check=False
+    )
+    if run.returncode != 0:
+        raise WorkerError(
+            f"CalculiX failed with exit code {run.returncode}: {run.stdout[-3000:]}",
+            "solver_failed",
+        )
+    frd_path = os.path.join(workdir, "analysis.frd")
+    max_displacement = 0.0
+    max_von_mises = 0.0
+    if os.path.exists(frd_path):
+        section = None
+        for line in open(frd_path, encoding="utf-8", errors="replace"):
+            if "-4  DISP" in line:
+                section = "disp"
+                continue
+            if "-4  STRESS" in line:
+                section = "stress"
+                continue
+            if line.strip().startswith("-3"):
+                section = None
+                continue
+            if section not in {"disp", "stress"} or not line.strip().startswith("-1"):
+                continue
+            values = [float(value) for value in re.findall(r"[-+]?\d+\.\d+E[-+]?\d+", line)]
+            if section == "disp" and len(values) >= 3:
+                displacement = math.sqrt(sum(value * value for value in values[-3:]))
+                max_displacement = max(max_displacement, displacement)
+            elif section == "stress" and len(values) >= 6:
+                sxx, syy, szz, sxy, syz, szx = values[-6:]
+                mises = math.sqrt(
+                    0.5 * ((sxx - syy) ** 2 + (syy - szz) ** 2 + (szz - sxx) ** 2)
+                    + 3.0 * (sxy**2 + syz**2 + szx**2)
+                )
+                max_von_mises = max(max_von_mises, mises)
+    artifacts = {
+        "input": job_inp,
+        "mesh_input": raw_inp,
+        "frd": os.path.join(workdir, "analysis.frd"),
+        "dat": os.path.join(workdir, "analysis.dat"),
+        "sta": os.path.join(workdir, "analysis.sta"),
+    }
+    result = {
+        "document": doc.Name,
+        "object": params.get("object"),
+        "solver": "CalculiX",
+        "status": "completed",
+        "mesh_nodes": len(nodes),
+        "mesh_tetrahedra": len(elements),
+        "fixed_nodes": len(fixed),
+        "loaded_nodes": len(loaded),
+        "max_displacement_mm": round(max_displacement, 9),
+        "max_von_mises": round(max_von_mises, 6),
+        "force": force,
+        "axis": axis,
+        "artifacts": {key: path for key, path in artifacts.items() if os.path.exists(path)},
+        "solver_output": run.stdout[-3000:],
+    }
+    with open(output, "w", encoding="utf-8") as handle:
+        json.dump(result, handle, indent=2, allow_nan=False)
+    return result
+
+
 def m_validate(params):
     doc = _doc(params.get("document"))
     doc.recompute()
@@ -1744,6 +1921,7 @@ METHODS = {
     "manufacturing_report": m_manufacturing_report,
     "prepare_simulation": m_prepare_simulation,
     "fem_capabilities": m_fem_capabilities,
+    "run_simulation": m_run_simulation,
     "validate": m_validate,
     "execute": m_execute,
     "undo": m_undo,

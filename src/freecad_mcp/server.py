@@ -468,6 +468,38 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
         return service.call("fem_capabilities")
 
     @server.tool()
+    def run_simulation(
+        object: str,
+        output: str,
+        force: float = 1000.0,
+        axis: str = "x",
+        mesh_size: float = 5.0,
+        youngs_modulus: float = 210000.0,
+        poisson_ratio: float = 0.3,
+        density_g_mm3: float = 7.8e-9,
+        document: str | None = None,
+    ) -> dict:
+        """Run a bounded static tetrahedral analysis with Gmsh and CalculiX."""
+        target = service.guard.write_path(output, extensions={".json"})
+        result = service.call(
+            "run_simulation",
+            {
+                "object": object,
+                "output": str(target),
+                "force": force,
+                "axis": axis,
+                "mesh_size": mesh_size,
+                "youngs_modulus": youngs_modulus,
+                "poisson_ratio": poisson_ratio,
+                "density_g_mm3": density_g_mm3,
+                "document": document,
+            },
+            timeout=service.worker.config.timeout,
+        )
+        service.check_output(target)
+        return result
+
+    @server.tool()
     def export_document(path: str, document: str | None = None, format: str | None = None) -> dict:
         """Export the document geometry to STEP, IGES, BREP, STL, OBJ, 3MF, DXF, SVG, AMF or FCStd.
 
@@ -596,6 +628,7 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
             "create_assembly", "add_component",
             "assign_material", "package_project",
             "create_drawing_page",
+            "run_simulation",
         ):
             server.remove_tool(tool)
 

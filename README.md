@@ -104,6 +104,7 @@ MCP client configuration (mcporter / Claude Desktop / any stdio MCP client):
 | `manufacturing_report` | Report dimensions, solids, materials, and manufacturing readiness |
 | `prepare_simulation` | Prepare solver-neutral analysis metadata and loads |
 | `fem_capabilities` | Report available headless FEM and solver components |
+| `run_simulation` | Run a bounded static Gmsh/CalculiX analysis and write JSON results |
 | `execute_python` | Run trusted host Python inside the worker (opt-in, not sandboxed) |
 | `screenshot` | Flat-shaded PNG or dependency-free SVG without a GPU or display |
 | `worker_status` / `restart_worker` | Health and recovery |

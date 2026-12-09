@@ -142,6 +142,8 @@ GUI page renderer.
 and a basic watertight-solid readiness flag. `prepare_simulation` validates and returns
 solver-neutral analysis metadata and loads; it does not run FEM.
 `fem_capabilities` reports whether the FreeCAD FEM modules, Gmsh, and CalculiX are available.
+`run_simulation` runs a bounded static tetrahedral analysis on one solid, deriving fixed and
+loaded node sets from the selected axis and returning mesh/solver artifacts plus JSON results.
 
 ## list_documents / close_document
 
