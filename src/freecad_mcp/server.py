@@ -135,6 +135,44 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
         return service.call("validate", {"document": document})
 
     @server.tool()
+    def boolean_operation(
+        operation: str,
+        first: str,
+        second: str,
+        name: str | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Create a fuse, cut, or common boolean result from two solid objects."""
+        return service.call(
+            "boolean",
+            {
+                "operation": operation,
+                "first": first,
+                "second": second,
+                "name": name,
+                "document": document,
+            },
+        )
+
+    @server.tool()
+    def transform_object(
+        object: str,
+        translation: dict | None = None,
+        rotation: dict | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Set an object's placement using millimetre translation and axis-angle rotation."""
+        return service.call(
+            "transform",
+            {
+                "object": object,
+                "translation": translation or {},
+                "rotation": rotation or {},
+                "document": document,
+            },
+        )
+
+    @server.tool()
     def export_document(path: str, document: str | None = None, format: str | None = None) -> dict:
         """Export the document geometry to STEP, IGES, BREP, STL, OBJ, 3MF, DXF, SVG, AMF or FCStd.
 
@@ -241,6 +279,7 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
         for tool in (
             "export_document", "save_document", "set_parameter", "recompute",
             "screenshot", "restart_worker", "create_document", "create_primitive",
+            "boolean_operation", "transform_object",
         ):
             server.remove_tool(tool)
 

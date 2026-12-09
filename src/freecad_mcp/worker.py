@@ -561,6 +561,100 @@ def m_create_primitive(params):
     return {"document": doc.Name, "object": obj.Name, "label": obj.Label, "kind": kind}
 
 
+def _object_with_shape(doc, name):
+    obj = doc.getObject(name)
+    if obj is None:
+        raise WorkerError(f"object {name!r} not found", "unknown_object")
+    shape = getattr(obj, "Shape", None)
+    if shape is None or not _is_meaningful(shape):
+        raise WorkerError(f"object {name!r} has no usable solid geometry", "invalid_shape")
+    return obj, shape
+
+
+def m_boolean(params):
+    doc = _doc(params.get("document"))
+    operation = str(params.get("operation") or "").strip().lower()
+    first_name = params.get("first")
+    second_name = params.get("second")
+    if not first_name or not second_name:
+        raise WorkerError("first and second object names are required", "invalid_argument")
+    first, first_shape = _object_with_shape(doc, first_name)
+    second, second_shape = _object_with_shape(doc, second_name)
+    if first.Name == second.Name:
+        raise WorkerError("boolean operands must be different objects", "invalid_argument")
+    try:
+        shape = {
+            "fuse": first_shape.fuse,
+            "cut": first_shape.cut,
+            "common": first_shape.common,
+            "intersection": first_shape.common,
+        }[operation](second_shape)
+    except KeyError as exc:
+        raise WorkerError(
+            f"unsupported boolean operation {operation!r}; expected fuse, cut or common",
+            "unsupported_operation",
+        ) from exc
+    if shape.isNull():
+        raise WorkerError("boolean operation produced a null shape", "invalid_shape")
+    name = params.get("name") or f"{first.Name}_{operation}_{second.Name}"
+    result = doc.addObject("Part::Feature", str(name))
+    result.Label = str(name)
+    result.Shape = shape
+    doc.recompute()
+    return {
+        "document": doc.Name,
+        "object": result.Name,
+        "operation": operation,
+        "inputs": [first.Name, second.Name],
+        "volume_mm3": round(float(shape.Volume), 4),
+    }
+
+
+def m_transform(params):
+    doc = _doc(params.get("document"))
+    object_name = params.get("object")
+    if not object_name:
+        raise WorkerError("object is required", "invalid_argument")
+    obj = doc.getObject(object_name)
+    if obj is None:
+        raise WorkerError(f"object {object_name!r} not found", "unknown_object")
+    values = params.get("translation") or {}
+    rotation = params.get("rotation") or {}
+
+    def finite_number(container, key, default=0.0):
+        try:
+            value = float(container.get(key, default))
+        except (TypeError, ValueError) as exc:
+            raise WorkerError(
+                f"rotation/translation value {key!r} must be numeric", "invalid_argument"
+            ) from exc
+        if not math.isfinite(value):
+            raise WorkerError(f"rotation/translation value {key!r} must be finite", "invalid_argument")
+        return value
+
+    base = FreeCAD.Vector(
+        finite_number(values, "x"), finite_number(values, "y"), finite_number(values, "z")
+    )
+    axis = FreeCAD.Vector(
+        finite_number(rotation, "axis_x"),
+        finite_number(rotation, "axis_y"),
+        finite_number(rotation, "axis_z", 1.0),
+    )
+    angle = finite_number(rotation, "angle")
+    if axis.Length == 0 and angle != 0:
+        raise WorkerError("rotation axis cannot be zero when angle is non-zero", "invalid_argument")
+    if axis.Length == 0:
+        axis = FreeCAD.Vector(0, 0, 1)
+    obj.Placement = FreeCAD.Placement(base, FreeCAD.Rotation(axis, angle))
+    doc.recompute()
+    return {
+        "document": doc.Name,
+        "object": obj.Name,
+        "translation_mm": {"x": base.x, "y": base.y, "z": base.z},
+        "rotation": {"axis": _vec(axis), "angle_deg": angle},
+    }
+
+
 def m_validate(params):
     doc = _doc(params.get("document"))
     doc.recompute()
@@ -1029,6 +1123,8 @@ METHODS = {
     "set_parameter": m_set_parameter,
     "recompute": m_recompute,
     "create_primitive": m_create_primitive,
+    "boolean": m_boolean,
+    "transform": m_transform,
     "validate": m_validate,
     "execute": m_execute,
     "undo": m_undo,

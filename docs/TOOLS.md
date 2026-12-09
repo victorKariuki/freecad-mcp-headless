@@ -54,6 +54,16 @@ All dimensions are positive millimetres.
 Recomputes the document and checks each non-container shape for finite geometry and
 FreeCAD shape errors. It returns `valid`, `checked_objects`, and an `issues` list.
 
+## boolean_operation
+
+Creates a new `Part::Feature` from two solid objects. `operation` is `fuse`, `cut`,
+or `common`; `first` and `second` are object names. Inputs are preserved.
+
+## transform_object
+
+Sets an object's placement. `translation` uses `x`, `y`, and `z` in millimetres.
+`rotation` uses `axis_x`, `axis_y`, `axis_z`, and `angle` in degrees.
+
 ## list_documents / close_document
 
 Bookkeeping only. `close_document` without an argument closes the active document.
