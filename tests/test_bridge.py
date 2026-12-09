@@ -24,6 +24,25 @@ def test_flatpak_command_is_built_without_shell(monkeypatch):
     ]
 
 
+def test_gui_flatpak_command_uses_gui_executable(monkeypatch):
+    monkeypatch.setattr("freecad_mcp.bridge.shutil.which", lambda name: "/usr/bin/flatpak")
+    worker = FreeCADWorker(WorkerConfig(flatpak_app="org.freecad.FreeCAD", gui=True))
+    assert worker._command() == [
+        "/usr/bin/flatpak", "run", "--command=freecad", "org.freecad.FreeCAD"
+    ]
+    invocation = worker._invocation(["/usr/bin/freecad"])
+    assert invocation == ["/usr/bin/freecad", invocation[1]]
+    assert invocation[1].endswith("worker.py")
+
+
+def test_gui_explicit_binary_is_validated(tmp_path):
+    binary = tmp_path / "FreeCAD"
+    binary.write_text("#!/bin/sh\nexit 0\n")
+    binary.chmod(0o755)
+    worker = FreeCADWorker(WorkerConfig(freecad_gui=str(binary), gui=True))
+    assert worker._command() == [str(binary)]
+
+
 def test_start_and_call(fake_freecad):
     worker = FreeCADWorker(WorkerConfig(freecadcmd=fake_freecad, timeout=10))
     try:

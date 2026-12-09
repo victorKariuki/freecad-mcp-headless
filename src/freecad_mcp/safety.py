@@ -25,7 +25,7 @@ READ_EXTENSIONS = {
     ".amf",
 }
 
-WRITE_EXTENSIONS = READ_EXTENSIONS | {".png", ".csv", ".txt", ".json"}
+WRITE_EXTENSIONS = READ_EXTENSIONS | {".png", ".pdf", ".csv", ".txt", ".json"}
 
 EXPORT_FORMATS = {
     "step": ".step",

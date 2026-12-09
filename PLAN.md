@@ -39,11 +39,12 @@ The fork now includes verified headless implementations for the planned extensio
 - Validation: shape validation, measurements, interference checks, and manufacturing reports.
 - Assemblies: linked component containers and component-tree inspection.
 - Technical drawings: native TechDraw pages/views plus headless SVG/DXF export support.
+- GUI TechDraw control: optional isolated FreeCAD GUI worker for page activation, view updates,
+  and SVG/PDF/DXF export through the native `FreeCADGui`/`TechDrawGui` APIs.
 - Manufacturing: BOMs, dimensions, material metadata, and guarded project ZIP packages.
 - Materials/simulation: mass properties, solver preparation, and verified Gmsh/CalculiX static runs.
 - Production hardening: Flatpak support, opt-in arbitrary Python, path guards, timeouts,
   output/script limits, read-only mode, structured errors, tests, and CI.
 
-The native TechDraw page can be created headlessly; FreeCAD's GUI page renderer still requires
-opening the saved document in the GUI. The FEM path runs a bounded static tetrahedral analysis
-and reports parsed displacement/stress maxima in JSON.
+The GUI TechDraw worker requires `--gui` and a desktop or virtual display. The FEM path runs a
+bounded static tetrahedral analysis and reports parsed displacement/stress maxima in JSON.

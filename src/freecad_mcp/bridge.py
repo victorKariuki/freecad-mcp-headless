@@ -1,4 +1,4 @@
-"""Bridge between the MCP server and a persistent ``freecadcmd`` worker."""
+"""Bridge between the MCP server and persistent FreeCAD workers."""
 
 from __future__ import annotations
 
@@ -75,10 +75,39 @@ def find_freecadcmd(explicit: str | None = None) -> str:
     )
 
 
+def find_freecad(explicit: str | None = None) -> str:
+    """Locate the GUI-capable FreeCAD executable."""
+    candidates: list[str] = []
+    if explicit:
+        expanded = os.path.expanduser(explicit)
+        if not (os.path.isfile(expanded) and os.access(expanded, os.X_OK)):
+            raise WorkerUnavailable(f"FreeCAD GUI executable not executable: {expanded}")
+        return expanded
+    env = os.environ.get("FREECAD_GUI")
+    if env:
+        candidates.append(os.path.expanduser(env))
+    found = shutil.which("freecad") or shutil.which("FreeCAD")
+    if found:
+        candidates.append(found)
+    candidates += [
+        "/usr/bin/freecad", "/usr/local/bin/freecad", "/usr/lib/freecad/bin/FreeCAD",
+        "/opt/freecad/bin/FreeCAD", "/Applications/FreeCAD.app/Contents/MacOS/FreeCAD",
+    ]
+    for candidate in candidates:
+        if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    raise WorkerUnavailable(
+        "FreeCAD GUI executable not found. Install FreeCAD, put freecad on PATH, "
+        "set FREECAD_GUI, or pass --freecad-gui."
+    )
+
+
 @dataclass
 class WorkerConfig:
     freecadcmd: str | None = None
+    freecad_gui: str | None = None
     flatpak_app: str | None = None
+    gui: bool = False
     timeout: float = DEFAULT_TIMEOUT
     startup_timeout: float = STARTUP_TIMEOUT
     env: dict[str, str] = field(default_factory=dict)
@@ -136,7 +165,7 @@ class FreeCADWorker:
         stderr = open(self._stderr_path, "wb")
         try:
             self._proc = subprocess.Popen(
-                [*command, str(WORKER_SCRIPT)],
+                self._invocation(command),
                 stdin=subprocess.DEVNULL,
                 stdout=stderr,
                 stderr=stderr,
@@ -222,8 +251,17 @@ class FreeCADWorker:
             flatpak = shutil.which("flatpak")
             if not flatpak:
                 raise WorkerUnavailable("flatpak was requested but the flatpak executable was not found")
-            return [flatpak, "run", "--command=freecadcmd", self.config.flatpak_app]
+            command = "freecad" if self.config.gui else "freecadcmd"
+            return [flatpak, "run", f"--command={command}", self.config.flatpak_app]
+        if self.config.gui:
+            return [find_freecad(self.config.freecad_gui)]
         return [find_freecadcmd(self.config.freecadcmd)]
+
+    def _invocation(self, command: list[str]) -> list[str]:
+        # Passing a .py file preserves normal GUI startup. ``-c`` must not be used
+        # here: FreeCAD documents that option as console mode, where FreeCADGui is
+        # deliberately unavailable. Arguments are passed directly, never through a shell.
+        return [*command, str(WORKER_SCRIPT)]
 
     def call(self, method: str, params: dict | None = None, *, timeout: float | None = None) -> dict:
         effective = timeout or self.config.timeout

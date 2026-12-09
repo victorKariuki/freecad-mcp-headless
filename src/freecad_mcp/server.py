@@ -24,6 +24,7 @@ class FreeCADService:
         self,
         guard: PathGuard,
         worker: FreeCADWorker | None = None,
+        gui_worker: FreeCADWorker | None = None,
         *,
         allow_execute: bool = False,
         read_only: bool = False,
@@ -32,6 +33,7 @@ class FreeCADService:
     ) -> None:
         self.guard = guard
         self.worker = worker or FreeCADWorker()
+        self.gui_worker = gui_worker
         self.read_only = read_only
         self.allow_execute = allow_execute and not read_only
         if max_script_bytes <= 0 or max_output_bytes <= 0:
@@ -67,6 +69,17 @@ class FreeCADService:
             raise ToolError(
                 f"output is {size} bytes, larger than the limit of {self.max_output_bytes} bytes"
             )
+
+    def gui_call(self, method: str, params: dict | None = None, *, timeout: float | None = None) -> dict:
+        if self.gui_worker is None:
+            raise ToolError("GUI worker is disabled; start the server with --gui")
+        try:
+            return self.gui_worker.call(method, params or {}, timeout=timeout)
+        except FreeCADError as exc:
+            message = f"{exc.kind}: {exc}"
+            if exc.detail:
+                message += f"\n\n{exc.detail}"
+            raise ToolError(message) from exc
 
 
 def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> FastMCP:
@@ -445,6 +458,63 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
         )
 
     @server.tool()
+    def gui_open_document(path: str, name: str | None = None) -> dict:
+        """Open an FCStd document in the optional FreeCAD GUI worker."""
+        allowed = service.guard.read_path(path, extensions={".fcstd", ".fcstd1"})
+        return service.gui_call("gui_open", {"path": str(allowed), "name": name})
+
+    @server.tool()
+    def gui_activate_page(page: str, document: str | None = None) -> dict:
+        """Show a TechDraw page in the FreeCAD GUI worker."""
+        return service.gui_call("gui_activate_page", {"page": page, "document": document})
+
+    @server.tool()
+    def gui_update_view(
+        view: str,
+        scale: float | None = None,
+        x: float | None = None,
+        y: float | None = None,
+        direction: list[float] | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Update a TechDraw view's scale, position, or projection direction."""
+        return service.gui_call(
+            "gui_update_view",
+            {key: value for key, value in {
+                "view": view, "scale": scale, "x": x, "y": y,
+                "direction": direction, "document": document,
+            }.items() if value is not None},
+        )
+
+    @server.tool()
+    def gui_export_page(
+        page: str,
+        path: str,
+        document: str | None = None,
+    ) -> dict:
+        """Export a rendered TechDraw page through the FreeCAD GUI worker.
+
+        Supported formats depend on the FreeCAD build; SVG and PDF are the usual
+        options. The output remains inside the configured allow-list.
+        """
+        target = service.guard.write_path(path, extensions={".svg", ".pdf", ".dxf"})
+        result = service.gui_call(
+            "gui_export_page", {"page": page, "path": str(target), "document": document}
+        )
+        service.check_output(target)
+        return result
+
+    @server.tool()
+    def gui_close_document(document: str | None = None) -> dict:
+        """Close a document in the optional FreeCAD GUI worker."""
+        return service.gui_call("gui_close", {"document": document})
+
+    @server.tool()
+    def gui_status() -> dict:
+        """Report documents and active document in the optional GUI worker."""
+        return service.gui_call("gui_status")
+
+    @server.tool()
     def manufacturing_report(objects: list[str] | None = None, document: str | None = None) -> dict:
         """Report dimensions, solids, materials, and basic manufacturing readiness."""
         return service.call("manufacturing_report", {"objects": objects, "document": document})
@@ -605,6 +675,7 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
             "max_script_bytes": service.max_script_bytes,
             "max_output_bytes": service.max_output_bytes,
             "log_tail": service.worker.last_log(15),
+            "gui_worker": service.gui_worker.describe() if service.gui_worker else None,
         }
 
     @server.tool()
@@ -629,6 +700,8 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
             "assign_material", "package_project",
             "create_drawing_page",
             "run_simulation",
+            "gui_open_document", "gui_activate_page", "gui_update_view",
+            "gui_export_page", "gui_close_document", "gui_status",
         ):
             server.remove_tool(tool)
 

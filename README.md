@@ -9,6 +9,7 @@ mesh export and PNG renders.
 
 ```
 MCP client  <--stdio-->  freecad-mcp-headless  <--TCP-->  freecadcmd worker (persistent)
+                                      \-->  FreeCAD GUI worker (optional TechDraw)
 ```
 
 ## Why
@@ -52,6 +53,12 @@ For a Flatpak installation, use the explicit app adapter:
 
 ```bash
 freecad-mcp-headless --flatpak-app org.freecad.FreeCAD --allow-path ~/cad
+```
+
+Combine it with `--gui` to expose the GUI TechDraw tools:
+
+```bash
+freecad-mcp-headless --flatpak-app org.freecad.FreeCAD --gui --allow-path ~/cad
 ```
 
 Arbitrary Python execution is disabled by default. Enable it only for a trusted
@@ -101,6 +108,9 @@ MCP client configuration (mcporter / Claude Desktop / any stdio MCP client):
 | `bill_of_materials` | Generate a grouped BOM |
 | `package_project` | Create a guarded ZIP project/manufacturing package |
 | `create_drawing_page` | Create native headless-compatible TechDraw pages and views |
+| `gui_open_document` / `gui_status` | Open and inspect a document in the optional FreeCAD GUI worker |
+| `gui_activate_page` / `gui_update_view` | Show and adjust a TechDraw page/view through `FreeCADGui` |
+| `gui_export_page` / `gui_close_document` | Export SVG/PDF/DXF and close the GUI document |
 | `manufacturing_report` | Report dimensions, solids, materials, and manufacturing readiness |
 | `prepare_simulation` | Prepare solver-neutral analysis metadata and loads |
 | `fem_capabilities` | Report available headless FEM and solver components |
@@ -126,6 +136,9 @@ Full parameter documentation: `docs/TOOLS.md`.
 - **Generated output limits** are reported by `worker_status` and enforced after file-producing tools.
 - The worker never listens on a public interface: the TCP socket binds `127.0.0.1` on an ephemeral
   port and requires a random token in the handshake.
+- **GUI TechDraw is opt-in**: pass `--gui`; it launches a separate FreeCAD GUI process and
+  requires a usable desktop display (or an administrator-provided Xvfb/virtual display).
+- GUI tools use FreeCAD's `FreeCADGui`/`TechDrawGui` APIs, not mouse or keyboard automation.
 
 Read `SECURITY.md` before exposing the server to an untrusted client.
 

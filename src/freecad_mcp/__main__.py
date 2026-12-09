@@ -31,10 +31,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="path to freecadcmd (default: FREECADCMD, PATH, common install locations)",
     )
     parser.add_argument(
+        "--freecad-gui",
+        default=None,
+        metavar="PATH",
+        help="path to the GUI-capable FreeCAD executable (default: FREECAD_GUI, PATH)",
+    )
+    parser.add_argument(
         "--flatpak-app",
         default=None,
         metavar="APP_ID",
         help="run FreeCAD through Flatpak, for example org.freecad.FreeCAD",
+    )
+    parser.add_argument(
+        "--gui",
+        action="store_true",
+        help="enable an isolated FreeCAD GUI worker for TechDraw controls and exports",
     )
     parser.add_argument(
         "--timeout",
@@ -102,9 +113,20 @@ def main(argv: list[str] | None = None) -> int:
             timeout=args.timeout,
         )
     )
+    gui_worker = None
+    if args.gui:
+        gui_worker = FreeCADWorker(
+            WorkerConfig(
+                freecad_gui=args.freecad_gui,
+                flatpak_app=args.flatpak_app,
+                gui=True,
+                timeout=args.timeout,
+            )
+        )
     service = FreeCADService(
         guard,
         worker,
+        gui_worker,
         allow_execute=args.allow_execute and not args.no_execute,
         read_only=args.read_only,
         max_script_bytes=args.max_script_size,
@@ -114,6 +136,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         server.run("stdio")
     finally:
+        if gui_worker:
+            gui_worker.close()
         worker.close()
     return 0
 

@@ -25,6 +25,13 @@ import traceback
 
 import FreeCAD  # type: ignore  # provided by freecadcmd
 
+try:  # Only available when this file is executed by the GUI executable.
+    import FreeCADGui  # type: ignore
+    import TechDrawGui  # type: ignore
+except ImportError:  # pragma: no cover - exercised by freecadcmd, not unit Python
+    FreeCADGui = None
+    TechDrawGui = None
+
 PROTOCOL_VERSION = 1
 MAX_TRACEBACK = 4000
 
@@ -1189,6 +1196,119 @@ def m_create_drawing_page(params):
     }
 
 
+def _gui_required():
+    if FreeCADGui is None or TechDrawGui is None:
+        raise WorkerError("this operation requires the FreeCAD GUI worker", "gui_unavailable")
+
+
+def m_gui_open(params):
+    _gui_required()
+    path = str(params.get("path") or "")
+    if not path:
+        raise WorkerError("path is required", "invalid_argument")
+    doc = FreeCAD.openDocument(path)
+    if params.get("name"):
+        doc.Label = str(params["name"])
+    FreeCADGui.activeDocument().activeView()
+    FreeCADGui.updateGui()
+    return {"document": doc.Name, "label": doc.Label, "gui": True}
+
+
+def m_gui_activate_page(params):
+    _gui_required()
+    doc = _doc(params.get("document"))
+    page_name = str(params.get("page") or "")
+    page = doc.getObject(page_name)
+    if page is None or page.TypeId != "TechDraw::DrawPage":
+        raise WorkerError(f"TechDraw page {page_name!r} not found", "unknown_object")
+    gui_doc = FreeCADGui.getDocument(doc.Name)
+    if gui_doc is None:
+        raise WorkerError(f"GUI document {doc.Name!r} is not open", "gui_unavailable")
+    page.ViewObject.show()
+    gui_doc.getObject(page.Name).show()
+    FreeCADGui.activeDocument().activeView()
+    FreeCADGui.updateGui()
+    return {"document": doc.Name, "page": page.Name, "active": True}
+
+
+def m_gui_update_view(params):
+    _gui_required()
+    doc = _doc(params.get("document"))
+    view_name = str(params.get("view") or "")
+    view = doc.getObject(view_name)
+    if view is None or view.TypeId != "TechDraw::DrawViewPart":
+        raise WorkerError(f"TechDraw view {view_name!r} not found", "unknown_object")
+    if "scale" in params:
+        scale = float(params["scale"])
+        if not math.isfinite(scale) or scale <= 0:
+            raise WorkerError("scale must be positive and finite", "invalid_argument")
+        view.Scale = scale
+    for key in ("x", "y"):
+        if key in params:
+            value = float(params[key])
+            if not math.isfinite(value):
+                raise WorkerError(f"{key} must be finite", "invalid_argument")
+            setattr(view, key.upper(), value)
+    if "direction" in params:
+        direction = params["direction"]
+        if not isinstance(direction, (list, tuple)) or len(direction) != 3:
+            raise WorkerError("direction must be a three-item vector", "invalid_argument")
+        view.Direction = FreeCAD.Vector(*(float(value) for value in direction))
+    doc.recompute()
+    FreeCADGui.updateGui()
+    return {"document": doc.Name, "view": view.Name, "scale": float(view.Scale),
+            "x": float(view.X), "y": float(view.Y)}
+
+
+def m_gui_export_page(params):
+    _gui_required()
+    doc = _doc(params.get("document"))
+    page_name = str(params.get("page") or "")
+    path = str(params.get("path") or "")
+    page = doc.getObject(page_name)
+    if page is None or page.TypeId != "TechDraw::DrawPage":
+        raise WorkerError(f"TechDraw page {page_name!r} not found", "unknown_object")
+    if not path:
+        raise WorkerError("path is required", "invalid_argument")
+    doc.recompute()
+    page.ViewObject.show()
+    suffix = os.path.splitext(path)[1].lower()
+    if suffix == ".svg":
+        TechDrawGui.exportPageAsSvg(page, path)
+    elif suffix == ".pdf":
+        TechDrawGui.exportPageAsPdf(page, path)
+    elif suffix == ".dxf":
+        exporter = getattr(TechDrawGui, "exportPageAsDXF", None)
+        if exporter is not None:
+            exporter(page, path)
+        else:
+            TechDrawGui.export([page], path)
+    else:
+        raise WorkerError("TechDraw GUI export supports .svg, .pdf, or .dxf", "invalid_argument")
+    FreeCADGui.updateGui()
+    if not os.path.isfile(path):
+        raise WorkerError(f"TechDraw export did not create {path}", "export_failed")
+    return {"document": doc.Name, "page": page.Name, "path": path,
+            "bytes": os.path.getsize(path), "format": os.path.splitext(path)[1].lower().lstrip(".")}
+
+
+def m_gui_close(params):
+    _gui_required()
+    doc = _doc(params.get("document"))
+    name = doc.Name
+    FreeCAD.closeDocument(name)
+    FreeCADGui.updateGui()
+    return {"document": name, "closed": True}
+
+
+def m_gui_status(params):
+    _gui_required()
+    return {"gui": True, "documents": list(FreeCAD.listDocuments()),
+            "active_document": FreeCAD.ActiveDocument.Name if FreeCAD.ActiveDocument else None,
+            "techdraw_gui_exports": [name for name in dir(TechDrawGui) if "export" in name.lower()],
+            "techdraw_gui_pages": [name for name in dir(TechDrawGui) if "page" in name.lower()]}
+
+
 def m_manufacturing_report(params):
     doc = _doc(params.get("document"))
     shapes = list(_shapes(doc, params.get("objects")))
@@ -1918,6 +2038,12 @@ METHODS = {
     "physical_properties": m_physical_properties,
     "bom": m_bom,
     "create_drawing_page": m_create_drawing_page,
+    "gui_open": m_gui_open,
+    "gui_activate_page": m_gui_activate_page,
+    "gui_update_view": m_gui_update_view,
+    "gui_export_page": m_gui_export_page,
+    "gui_close": m_gui_close,
+    "gui_status": m_gui_status,
     "manufacturing_report": m_manufacturing_report,
     "prepare_simulation": m_prepare_simulation,
     "fem_capabilities": m_fem_capabilities,

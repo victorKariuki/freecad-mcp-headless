@@ -145,6 +145,20 @@ solver-neutral analysis metadata and loads; it does not run FEM.
 `run_simulation` runs a bounded static tetrahedral analysis on one solid, deriving fixed and
 loaded node sets from the selected axis and returning mesh/solver artifacts plus JSON results.
 
+## GUI TechDraw tools
+
+The GUI tools are available only when the server is started with `--gui`. They use a separate
+FreeCAD GUI process and require a desktop display or a configured virtual X display:
+
+- `gui_open_document` opens a guarded `.FCStd` file in the GUI worker.
+- `gui_activate_page` shows a `TechDraw::DrawPage`.
+- `gui_update_view` changes a view's scale, position, or projection direction.
+- `gui_export_page` exports SVG, PDF, or DXF through `TechDrawGui`.
+- `gui_status` and `gui_close_document` inspect and close the GUI session.
+
+The GUI worker is isolated from the headless worker. It does not expose arbitrary desktop input
+or shell execution; all output paths still pass through the workspace guard and output limit.
+
 ## list_documents / close_document
 
 Bookkeeping only. `close_document` without an argument closes the active document.
