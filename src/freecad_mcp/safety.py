@@ -162,6 +162,9 @@ class PathGuard:
             raise SafetyError(f"target directory does not exist: {path.parent}", path=value)
         return path
 
+    def package_path(self, value: str) -> Path:
+        return self.write_path(value, extensions={".zip"})
+
 
 def format_for(path: Path, requested: str | None) -> tuple[str, Path]:
     """Map a requested format name to an export extension.

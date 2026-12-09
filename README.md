@@ -94,6 +94,9 @@ MCP client configuration (mcporter / Claude Desktop / any stdio MCP client):
 | `transform_object` | Set object translation and axis-angle rotation |
 | `check_interference` | Report collision, overlap volume, and minimum distance between solids |
 | `create_assembly` / `add_component` / `list_components` | Build and inspect linked component assemblies |
+| `assign_material` / `physical_properties` | Attach materials and calculate mass properties |
+| `bill_of_materials` | Generate a grouped BOM |
+| `package_project` | Create a guarded ZIP project/manufacturing package |
 | `execute_python` | Run trusted host Python inside the worker (opt-in, not sandboxed) |
 | `screenshot` | Flat-shaded PNG or dependency-free SVG without a GPU or display |
 | `worker_status` / `restart_worker` | Health and recovery |

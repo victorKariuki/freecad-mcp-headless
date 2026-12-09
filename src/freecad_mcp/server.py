@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import zipfile
 
 from mcp.server.fastmcp import FastMCP
 
@@ -37,6 +38,7 @@ class FreeCADService:
         if self.read_only and method not in {
             "info", "open", "close", "list_documents", "inspect", "measure",
             "bounding_box", "parameters", "validate", "list_components",
+            "physical_properties", "bom",
         }:
             raise ToolError("rejected: tool is disabled in read-only mode")
         try:
@@ -274,6 +276,49 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
         return service.call("list_components", {"assembly": assembly, "document": document})
 
     @server.tool()
+    def assign_material(
+        object: str,
+        material: str,
+        density_kg_m3: float,
+        document: str | None = None,
+    ) -> dict:
+        """Assign material metadata and density in kg/m³ to a solid object."""
+        return service.call(
+            "assign_material",
+            {
+                "object": object,
+                "material": material,
+                "density_kg_m3": density_kg_m3,
+                "document": document,
+            },
+        )
+
+    @server.tool()
+    def physical_properties(
+        objects: list[str] | None = None,
+        document: str | None = None,
+    ) -> dict:
+        """Calculate volume, density, mass, and centre of mass."""
+        return service.call("physical_properties", {"objects": objects, "document": document})
+
+    @server.tool()
+    def bill_of_materials(objects: list[str] | None = None, document: str | None = None) -> dict:
+        """Generate a grouped bill of materials from document solids."""
+        return service.call("bom", {"objects": objects, "document": document})
+
+    @server.tool()
+    def package_project(paths: list[str], output: str) -> dict:
+        """Create a ZIP manufacturing/project package from allowed files."""
+        if not paths:
+            raise ToolError("at least one input path is required")
+        target = service.guard.package_path(output)
+        files = [service.guard.read_path(path) for path in paths]
+        with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for path in files:
+                archive.write(path, arcname=path.name)
+        return {"path": str(target), "files": [path.name for path in files], "bytes": target.stat().st_size}
+
+    @server.tool()
     def export_document(path: str, document: str | None = None, format: str | None = None) -> dict:
         """Export the document geometry to STEP, IGES, BREP, STL, OBJ, 3MF, DXF, SVG, AMF or FCStd.
 
@@ -386,6 +431,7 @@ def build_server(service: FreeCADService, *, name: str = "freecad-headless") -> 
             "backup_document", "restore_document",
             "check_interference",
             "create_assembly", "add_component",
+            "assign_material", "physical_properties", "bill_of_materials", "package_project",
         ):
             server.remove_tool(tool)
 

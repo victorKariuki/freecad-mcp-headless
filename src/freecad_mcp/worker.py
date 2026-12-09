@@ -898,6 +898,70 @@ def m_list_components(params):
     return {"document": doc.Name, "assembly": assembly.Name, "components": components}
 
 
+def m_assign_material(params):
+    doc = _doc(params.get("document"))
+    object_name = params.get("object")
+    material = str(params.get("material") or "").strip()
+    if not object_name or not material:
+        raise WorkerError("object and material are required", "invalid_argument")
+    obj = doc.getObject(object_name)
+    if obj is None:
+        raise WorkerError(f"object {object_name!r} not found", "unknown_object")
+    try:
+        density = float(params.get("density_kg_m3"))
+    except (TypeError, ValueError) as exc:
+        raise WorkerError("density_kg_m3 must be numeric", "invalid_argument") from exc
+    if not math.isfinite(density) or density <= 0:
+        raise WorkerError("density_kg_m3 must be positive and finite", "invalid_argument")
+    if "MaterialName" not in obj.PropertiesList:
+        obj.addProperty("App::PropertyString", "MaterialName", "Material")
+    if "DensityKgM3" not in obj.PropertiesList:
+        obj.addProperty("App::PropertyFloat", "DensityKgM3", "Material")
+    obj.MaterialName = material
+    obj.DensityKgM3 = density
+    doc.recompute()
+    return {"document": doc.Name, "object": obj.Name, "material": material, "density_kg_m3": density}
+
+
+def m_physical_properties(params):
+    doc = _doc(params.get("document"))
+    shapes = list(_shapes(doc, params.get("objects")))
+    if not shapes:
+        raise WorkerError("no solid geometry found in the requested scope", "empty_selection")
+    entries = []
+    total_mass = 0.0
+    for obj, shape in shapes:
+        density = getattr(obj, "DensityKgM3", None)
+        density = float(density) if density is not None else None
+        mass = float(shape.Volume) * density / 1_000_000 if density else None
+        if mass is not None:
+            total_mass += mass
+        entries.append({
+            "object": obj.Name,
+            "volume_mm3": round(float(shape.Volume), 4),
+            "density_kg_m3": density,
+            "mass_g": round(mass, 6) if mass is not None else None,
+            "center_of_mass_mm": _vec(shape.CenterOfMass),
+        })
+    return {"document": doc.Name, "objects": entries, "total_mass_g": round(total_mass, 6)}
+
+
+def m_bom(params):
+    doc = _doc(params.get("document"))
+    counts = {}
+    for obj, shape in _shapes(doc, params.get("objects")):
+        key = (obj.Label, obj.TypeId)
+        entry = counts.setdefault(
+            key, {"part": obj.Label, "type": obj.TypeId, "quantity": 0, "volume_mm3": 0.0}
+        )
+        entry["quantity"] += 1
+        entry["volume_mm3"] += float(shape.Volume)
+    parts = list(counts.values())
+    for entry in parts:
+        entry["volume_mm3"] = round(entry["volume_mm3"], 4)
+    return {"document": doc.Name, "parts": parts, "unique_parts": len(parts)}
+
+
 def m_validate(params):
     doc = _doc(params.get("document"))
     doc.recompute()
@@ -1374,6 +1438,9 @@ METHODS = {
     "create_assembly": m_create_assembly,
     "add_component": m_add_component,
     "list_components": m_list_components,
+    "assign_material": m_assign_material,
+    "physical_properties": m_physical_properties,
+    "bom": m_bom,
     "validate": m_validate,
     "execute": m_execute,
     "undo": m_undo,

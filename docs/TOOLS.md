@@ -98,6 +98,21 @@ minimum distance in millimetres.
 Creates an `App::Part` assembly, adds linked component instances, and lists the
 assembly component tree with placements. Components remain reusable source objects.
 
+## assign_material / physical_properties
+
+Materials are stored as object metadata with density in kg/m³. Physical properties
+return volume, density, mass in grams, and centre of mass.
+
+## bill_of_materials
+
+Groups measurable solids by label and FreeCAD type, returning quantities and total
+volume per grouped part.
+
+## package_project
+
+Creates a ZIP containing allowed input files. Paths are checked by the same workspace
+and size guards as CAD files.
+
 ## list_documents / close_document
 
 Bookkeeping only. `close_document` without an argument closes the active document.
